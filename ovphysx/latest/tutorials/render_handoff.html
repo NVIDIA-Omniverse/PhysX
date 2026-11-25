@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="../_static/modal-table.js"></script>
-    <script src="../_static/documentation_options.js?v=a85d417d"></script>
+    <script src="../_static/documentation_options.js?v=cc929139"></script>
     <script src="../_static/doctools.js?v=9bcbadda"></script>
     <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="../_static/searchtools.js"></script>
@@ -910,13 +910,12 @@ for the reconstruction rule and orientation-write convention.</p>
 <ul class="simple">
 <li><p><strong>Tensor handoff (this tutorial).</strong> The viewer never reads the Stage — Rerun
 receives transforms from <code class="docutils literal notranslate"><span class="pre">PhysX.read_sync</span></code> and the sample supplies its own
-geometry. The sample USD is non-instanced, so the physics population description
-alone (<code class="docutils literal notranslate"><span class="pre">physics_population_descs()</span></code>) is enough here; for arbitrary content add
-RENDERING beside it.</p></li>
+geometry. The physics population description alone (<code class="docutils literal notranslate"><span class="pre">physics_population_descs()</span></code>)
+is enough here; add RENDERING for point-instancer prototype geometry.</p></li>
 <li><p><strong>Shared Stage.</strong> A renderer such as ovrtx draws from the same Stage, so
 populate the physics description with RENDERING beside it. Refer to
 <a class="reference internal" href="../ovstage_integration.html#populating-physics-the-physics-population-description"><span class="std std-ref">Populating physics</span></a>
-for the full contract, the native-instance caveat, sequencing, and cost.</p></li>
+for the full contract, instancing caveats, sequencing, and cost.</p></li>
 </ul>
 </section>
 <section id="prerequisites">
@@ -1267,7 +1266,7 @@ simulation at real-time speed.</p>
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       

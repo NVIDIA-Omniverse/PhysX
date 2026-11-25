@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="../_static/modal-table.js"></script>
-    <script src="../_static/documentation_options.js?v=a85d417d"></script>
+    <script src="../_static/documentation_options.js?v=cc929139"></script>
     <script src="../_static/doctools.js?v=9bcbadda"></script>
     <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="../_static/searchtools.js"></script>
@@ -1362,11 +1362,15 @@ sleep independently; this read does not make per-link <code class="docutils lite
 <h2>Character controllers<a class="headerlink" href="#character-controllers" title="Link to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">CHARACTER_CONTROLLER</span></code> has no readable columns. The controller prim is a row of
 <code class="docutils literal notranslate"><span class="pre">RIGID_BODY</span></code> <code class="docutils literal notranslate"><span class="pre">position</span></code> and <code class="docutils literal notranslate"><span class="pre">orientation</span></code>: the backing kinematic actor’s global
-position and the controller prim’s world orientation, with the capsule-axis
-correction applied as in native prim write-back. <code class="docutils literal notranslate"><span class="pre">move</span></code> updates the controller
+position and, while the up axis is unchanged, the controller prim’s local-to-world rotation at creation, with the
+capsule-axis correction applied as in native prim write-back. The simulated capsule
+stays on the <code class="docutils literal notranslate"><span class="pre">physxCharacterController:upAxis</span></code> world token. <code class="docutils literal notranslate"><span class="pre">move</span></code> updates the controller
 and its kinematic target immediately; that rigid-body pose changes on the next
 simulation step, when the target is integrated. <code class="docutils literal notranslate"><span class="pre">kinematicTargetOrientation</span></code>
-uses the same capsule-axis correction. Runtime up-axis edits and authored rotations
+uses the same correction. <code class="docutils literal notranslate"><span class="pre">centerOfMassPosition</span></code>, <code class="docutils literal notranslate"><span class="pre">centerOfMassOrientation</span></code>, <code class="docutils literal notranslate"><span class="pre">inertia</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">inverseInertia</span></code> are expressed in that reported frame, so composing them with <code class="docutils literal notranslate"><span class="pre">orientation</span></code>
+recovers the actor’s mass frame. The simulated capsule and its stored mass pose stay on the
+up-axis token. Runtime up-axis edits and later transform edits
 have <a class="reference internal" href="limitations.html"><span class="std std-doc">native controller limitations</span></a>.</p>
 </section>
 <section id="sdf-shapes">
@@ -2898,7 +2902,7 @@ the name on a type that does not publish it skips the name. See
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       

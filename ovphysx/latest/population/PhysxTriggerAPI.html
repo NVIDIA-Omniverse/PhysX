@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="../_static/modal-table.js"></script>
-    <script src="../_static/documentation_options.js?v=a85d417d"></script>
+    <script src="../_static/documentation_options.js?v=cc929139"></script>
     <script src="../_static/doctools.js?v=9bcbadda"></script>
     <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="../_static/searchtools.js"></script>
@@ -904,7 +904,7 @@
 <section id="interactions">
 <h2>Interactions<a class="headerlink" href="#interactions" title="Link to this heading">#</a></h2>
 <ul class="simple">
-<li><p><strong><a class="reference internal" href="PhysicsCollisionAPI.html"><span class="std std-doc"><code class="docutils literal notranslate"><span class="pre">PhysicsCollisionAPI</span></code></span></a>:</strong> The collision parse marks the shape as a trigger when this API is in usd-schemas (the mark is only ever set, never cleared). At shape creation the consumer then sets eSIMULATION_SHAPE false, eTRIGGER_SHAPE to physics:collisionEnabled, eSCENE_QUERY_SHAPE false. Verification of a trigger prim: the shape has PxShapeFlag::eTRIGGER_SHAPE set and eSIMULATION_SHAPE clear; the contract can attach this only to a column, and this API owns none.</p></li>
+<li><p><strong><a class="reference internal" href="PhysicsCollisionAPI.html"><span class="std std-doc"><code class="docutils literal notranslate"><span class="pre">PhysicsCollisionAPI</span></code></span></a>:</strong> The collision parse marks the shape as a trigger when this API is in usd-schemas (the mark is only ever set, never cleared). At shape creation the consumer then sets eSIMULATION_SHAPE false, eTRIGGER_SHAPE to physics:collisionEnabled, eSCENE_QUERY_SHAPE false. A later change to physics:collisionEnabled is applied to a live trigger the same way: it only switches eTRIGGER_SHAPE, and eSIMULATION_SHAPE and eSCENE_QUERY_SHAPE stay false. Verification of a trigger prim: the shape has PxShapeFlag::eTRIGGER_SHAPE set and eSIMULATION_SHAPE clear; the contract can attach this only to a column, and this API owns none.</p></li>
 <li><p><strong><a class="reference internal" href="PhysicsMeshCollisionAPI.html"><span class="std std-doc"><code class="docutils literal notranslate"><span class="pre">PhysicsMeshCollisionAPI</span></code></span></a>:</strong> A trigger on a triangle-mesh shape (approximation none, meshSimplification or sdf on a static or kinematic body) is refused: the consumer logs a warning and creates a regular collision shape instead.</p></li>
 <li><p><strong><a class="reference internal" href="PhysxTriggerStateAPI.html"><span class="std std-doc"><code class="docutils literal notranslate"><span class="pre">PhysxTriggerStateAPI</span></code></span></a>:</strong> When PhysxTriggerStateAPI is also applied, the shape is also marked for trigger output and the trigger manager writes physxTrigger:triggeredCollisions back to a <a class="reference internal" href="glossary.html#usd"><span class="std std-ref">USD</span></a> stage; on a stage-less <a class="reference internal" href="glossary.html#ovstage"><span class="std std-ref">ovstage</span></a> attach the trigger preload does nothing.</p></li>
 </ul>
@@ -913,7 +913,7 @@
 <h2>Notes<a class="headerlink" href="#notes" title="Link to this heading">#</a></h2>
 <ul class="simple">
 <li><p>The generated tests cannot verify this API because verify blocks hang on columns and the API has none; the expected observation on a trigger collider is a shape with PxShapeFlag::eTRIGGER_SHAPE set.</p></li>
-<li><p>Because eTRIGGER_SHAPE is set to physics:collisionEnabled, a trigger whose collider is disabled has neither the simulation nor the trigger flag.</p></li>
+<li><p>Because eTRIGGER_SHAPE is set to physics:collisionEnabled, a trigger whose collider is disabled has neither the simulation nor the trigger flag. A live edit of physics:collisionEnabled keeps that mapping in both directions, so a trigger disabled at runtime stops reporting and a trigger enabled at runtime starts reporting.</p></li>
 </ul>
 </section>
 </section>
@@ -1017,7 +1017,7 @@
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       

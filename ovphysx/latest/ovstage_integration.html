@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="_static/modal-table.js"></script>
-    <script src="_static/documentation_options.js?v=a85d417d"></script>
+    <script src="_static/documentation_options.js?v=cc929139"></script>
     <script src="_static/doctools.js?v=9bcbadda"></script>
     <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="_static/searchtools.js"></script>
@@ -1229,17 +1229,20 @@ rendering alone leaves ovphysx with nothing to simulate.</p>
 renderer shares the Stage and the scene uses no point-instancer prototypes.
 Point-instancer prototype geometry requires RENDERING; without that geometry
 the prototypes get no physics actors.</p>
-<p>World transforms need nothing extra. Without <code class="docutils literal notranslate"><span class="pre">RENDERING</span></code>, population creates
-<code class="docutils literal notranslate"><span class="pre">omni:fabric:worldMatrix</span></code> holding each prim’s local matrix, and ovphysx trusts
-that column when present. Sealing resolves it: an <code class="docutils literal notranslate"><span class="pre">advance_write_floor()</span></code> that
-covers the column runs OVStage’s default hierarchy computation, so the sealed
-ordinal holds composed world matrices. A body under a transformed parent
+<p>Non-instanced transform hierarchies need nothing extra. Without <code class="docutils literal notranslate"><span class="pre">RENDERING</span></code>,
+population initially seeds <code class="docutils literal notranslate"><span class="pre">omni:fabric:worldMatrix</span></code> with each prim’s local
+matrix. Sealing the population ordinal across the Stage with
+<code class="docutils literal notranslate"><span class="pre">advance_write_floor()</span></code> propagates the pending hierarchy, so subsequent queries
+and reads expose resolved world matrices. A body under a transformed parent
 attaches at its world pose, and output publication updates the column as with
 <code class="docutils literal notranslate"><span class="pre">RENDERING</span></code>; the vehicle-wheel scale <code class="docutils literal notranslate"><span class="pre">ovphysx.utils.step_and_write_to_ovstage()</span></code>
-derives from this column is composed the same way. Early OVStage 0.3 builds left
-these values unresolved, so the ovphysx 0.7 guide had physics-only producers
-delete the column before sealing. Remove that deletion: the sealed column
-already holds composed world matrices, and vehicle-wheel output needs them.</p>
+derives from this column is composed the same way. No explicit
+<code class="docutils literal notranslate"><span class="pre">compute_hierarchy()</span></code> call and no deletion of the column is needed.</p>
+<p>ovphysx trusts a present <code class="docutils literal notranslate"><span class="pre">omni:fabric:worldMatrix</span></code>. A producer that writes the
+column itself must write the composed world matrix, or omit the column so
+ovphysx composes <code class="docutils literal notranslate"><span class="pre">omni:xform</span></code> up the parent chain, stopping at
+<code class="docutils literal notranslate"><span class="pre">omni:resetXformStack</span></code>. Keep the resolved column for world-transform output
+publication.</p>
 </section>
 <section id="the-descriptions-are-chosen-at-population-time">
 <h3>The descriptions are chosen at population time<a class="headerlink" href="#the-descriptions-are-chosen-at-population-time" title="Link to this heading">#</a></h3>
@@ -1317,17 +1320,17 @@ its own output.</p>
 <section id="ordinal-timeline">
 <h3>Ordinal timeline<a class="headerlink" href="#ordinal-timeline" title="Link to this heading">#</a></h3>
 <p>A typical per-frame schedule, with the scene parsed at ordinal 1:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">ordinal</span><span class="p">:</span>   <span class="mi">1</span>        <span class="mi">2</span>        <span class="mi">3</span>        <span class="mi">4</span>        <span class="mi">5</span>        <span class="mi">6</span>      <span class="n">later</span>
-           <span class="o">|</span>        <span class="o">|</span>        <span class="o">|</span>        <span class="o">|</span>        <span class="o">|</span>        <span class="o">|</span>
-         <span class="n">parse</span>    <span class="n">CTRL</span>     <span class="n">OUT</span>      <span class="n">CTRL</span>     <span class="n">OUT</span>      <span class="n">CTRL</span>
-        <span class="p">(</span><span class="n">attach</span><span class="p">)</span> <span class="p">(</span><span class="n">app</span><span class="p">)</span>   <span class="p">(</span><span class="n">physics</span><span class="p">)</span> <span class="p">(</span><span class="n">app</span><span class="p">)</span>   <span class="p">(</span><span class="n">physics</span><span class="p">)</span> <span class="p">(</span><span class="n">app</span><span class="p">)</span>
-                   <span class="o">|</span>        <span class="o">^</span>        <span class="o">|</span>        <span class="o">^</span>        <span class="o">|</span>
-                   <span class="o">|</span>        <span class="o">|</span>        <span class="o">|</span>        <span class="o">|</span>        <span class="o">|</span>
- <span class="n">update_from_ovstage</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span><span class="mi">2</span><span class="p">)</span>   <span class="o">|</span>  <span class="n">update_from_ovstage</span><span class="p">(</span><span class="mi">4</span><span class="p">,</span><span class="mi">4</span><span class="p">)</span>   <span class="n">then</span> <span class="n">repeat</span>
-                            <span class="o">|</span>                 <span class="o">|</span>
-                  <span class="n">app</span> <span class="n">writes</span> <span class="n">physics</span>    <span class="n">app</span> <span class="n">writes</span> <span class="n">physics</span>
-                  <span class="n">output</span> <span class="n">here</span><span class="p">,</span> <span class="n">NOT</span>      <span class="n">output</span> <span class="n">here</span><span class="p">,</span> <span class="n">NOT</span>
-                  <span class="n">drained</span> <span class="n">by</span> <span class="n">physics</span>    <span class="n">drained</span> <span class="n">by</span> <span class="n">physics</span>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>ordinal:   1        2        3        4        5        6      later
+           |        |        |        |        |        |
+         parse    CTRL     OUT      CTRL     OUT      CTRL
+        (attach) (app)   (physics) (app)   (physics) (app)
+                   |        ^        |        ^        |
+                   |        |        |        |        |
+ update_from_ovstage(2,2)   |  update_from_ovstage(4,4)   then repeat
+                            |                 |
+                  app writes physics    app writes physics
+                  output here, NOT      output here, NOT
+                  drained by physics    drained by physics
 </pre></div>
 </div>
 <ul class="simple">
@@ -1361,15 +1364,15 @@ columns can feed straight back into ovstage with no repack. It is ovstage-native
 only meaningful while an ovstage Stage is attached. Query, read, fetch, and
 release return task receipts. Their handles are available on acceptance; wait
 before using other outputs.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">ovphysx_query</span><span class="p">(</span><span class="n">handle</span><span class="p">,</span> <span class="nb">type</span><span class="p">,</span> <span class="n">scope</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">query</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">query_result</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">wait</span> <span class="n">successfully</span>
-     <span class="n">query_result</span> <span class="p">(</span><span class="n">optional</span><span class="p">,</span> <span class="n">NULL</span> <span class="n">skips</span> <span class="n">it</span><span class="p">):</span> <span class="n">creation</span><span class="o">-</span><span class="n">time</span> <span class="nb">type</span> <span class="n">vocabulary</span> <span class="o">/</span> <span class="n">total</span><span class="o">-</span><span class="n">prim</span> <span class="n">discovery</span>
-  <span class="o">-&gt;</span> <span class="n">ovphysx_read</span><span class="p">(</span><span class="n">handle</span><span class="p">,</span> <span class="n">query</span><span class="p">,</span> <span class="n">attrs</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">cuda_sync</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">read</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">read_result</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">wait</span> <span class="n">successfully</span>
-     <span class="n">read_result</span> <span class="p">(</span><span class="n">optional</span><span class="p">,</span> <span class="n">NULL</span> <span class="n">skips</span> <span class="n">it</span><span class="p">):</span> <span class="n">per</span><span class="o">-</span><span class="n">request</span> <span class="n">group</span> <span class="n">counts</span> <span class="ow">and</span> <span class="n">omission</span> <span class="n">reasons</span>
-       <span class="o">-&gt;</span> <span class="n">ovphysx_fetch_read_next</span><span class="p">(</span><span class="n">handle</span><span class="p">,</span> <span class="n">read</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">group_ptr</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">wait</span> <span class="n">successfully</span>
-          <span class="n">null</span> <span class="n">group_ptr</span> <span class="n">means</span> <span class="n">EOF</span><span class="p">;</span> <span class="n">otherwise</span> <span class="n">consume</span> <span class="n">the</span> <span class="n">borrowed</span> <span class="n">group</span>
-          <span class="o">-&gt;</span> <span class="n">ovphysx_release_group</span><span class="p">(</span><span class="n">handle</span><span class="p">,</span> <span class="n">read</span><span class="p">,</span> <span class="n">group_ptr</span><span class="o">-&gt;</span><span class="n">read_group_id</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">wait</span>
-  <span class="o">-&gt;</span> <span class="n">ovphysx_release_read</span><span class="p">(</span><span class="n">handle</span><span class="p">,</span> <span class="n">read</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">wait</span>
-<span class="n">ovphysx_release_query</span><span class="p">(</span><span class="n">handle</span><span class="p">,</span> <span class="n">query</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">wait</span>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>ovphysx_query(handle, type, scope, &amp;query, &amp;query_result) -&gt; wait successfully
+     query_result (optional, NULL skips it): creation-time type vocabulary / total-prim discovery
+  -&gt; ovphysx_read(handle, query, attrs, n, cuda_sync, &amp;read, &amp;read_result) -&gt; wait successfully
+     read_result (optional, NULL skips it): per-request group counts and omission reasons
+       -&gt; ovphysx_fetch_read_next(handle, read, &amp;group_ptr) -&gt; wait successfully
+          null group_ptr means EOF; otherwise consume the borrowed group
+          -&gt; ovphysx_release_group(handle, read, group_ptr-&gt;read_group_id) -&gt; wait
+  -&gt; ovphysx_release_read(handle, read) -&gt; wait
+ovphysx_release_query(handle, query) -&gt; wait
 </pre></div>
 </div>
 <p>Interned attribute tokens and prim lists resolve through the attached Stage’s
@@ -1642,16 +1645,16 @@ change the published scale. Neither does a runtime scale edit that physics does
 not apply: character controllers, DirectGPU rigid bodies, articulation links
 and kinematic bodies driven by time-sampled transforms keep their creation
 scale, so each publication overwrites the matrix a hierarchy recomputation
-derived from the edit. A character controller’s matrix is published in its
-capsule actor’s frame, not the controller prim’s
+derived from the edit. With an unchanged up axis, a character controller’s matrix is published in
+the controller prim’s creation local-to-world orientation, with its decomposed creation scale
 (<a class="reference internal" href="read_write/limitations.html"><span class="std std-doc">Known limitations</span></a>). Seal each published output
 before the next call. A different stage is rejected before the utility accesses
 that stage or binds the cache.</p>
 <p>The utility combines that scale with physics position and orientation using
 ovphysx’s <a class="reference internal" href="read_write/data_model.html#signed-scale-and-body-orientation"><span class="std std-ref">signed-scale convention</span></a>
 and writes a row-vector float64 MATRIX. It
-does not preserve shear. Character-controller orientation includes the capsule-axis
-correction, so its matrix is in the controller prim’s frame. On a DirectGPU scene the pose and scale columns are
+does not preserve shear. With an unchanged up axis, character-controller orientation is the prim’s
+creation local-to-world rotation, with the capsule-axis correction folded in. On a DirectGPU scene the pose and scale columns are
 device-resident, and matrices are composed and published without a host copy.
 The utility then computes the hierarchy at <code class="docutils literal notranslate"><span class="pre">outputOrdinal</span></code> with the CPU model,
 whatever the runtime default. The CPU model folds a direct world matrix into
@@ -2299,7 +2302,7 @@ model, and to the <a class="reference internal" href="api.html"><span class="std
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       

@@ -712,8 +712,7 @@ extern "C"
     {
         const ovphysx_enqueue_result_t* error_tasks; /**< Failed tasks in submission order */
         size_t num_errors;                          /**< Number of failed tasks */
-        /** Earliest pending task; zero if none, or if wait_all times out before
-         * capturing its cutoff. That early timeout requires a retry. */
+        /** Pending task, or the earliest pending task within the wait_all cutoff; zero if none. */
         ovphysx_enqueue_result_t pending_task;
     } ovphysx_wait_task_result_t;
 

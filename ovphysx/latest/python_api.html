@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="_static/modal-table.js"></script>
-    <script src="_static/documentation_options.js?v=a85d417d"></script>
+    <script src="_static/documentation_options.js?v=cc929139"></script>
     <script src="_static/doctools.js?v=9bcbadda"></script>
     <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="_static/searchtools.js"></script>
@@ -1265,7 +1265,7 @@ already cloned on this attach.</p></li>
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#ovphysx.api.ContactBinding" title="ovphysx.api.ContactBinding"><span class="pre">ContactBinding</span></a></span></span><a class="headerlink" href="#ovphysx.api.PhysX.create_contact_binding" title="Link to this definition">#</a></dt>
 <dd><p>Create a contact binding for reading aggregate and detailed contact tensors.</p>
 <div class="deprecated">
-<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>Contact bindings are deprecated.</p>
+<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>ovphysx contact bindings are deprecated; use <a class="reference internal" href="#ovphysx.api.PhysX.query" title="ovphysx.api.PhysX.query"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.query()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">contacts=</span></code> for filters) and <a class="reference internal" href="#ovphysx.api.PhysX.read" title="ovphysx.api.PhysX.read"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.read()</span></code></a> on <code class="docutils literal notranslate"><span class="pre">CONTACT_SENSOR</span></code>.</p>
 </div>
 <p>Returns DLPack-compatible tensors of net forces <code class="docutils literal notranslate"><span class="pre">[S,</span> <span class="pre">3]</span></code> or force
 matrices <code class="docutils literal notranslate"><span class="pre">[S,</span> <span class="pre">F,</span> <span class="pre">3]</span></code>. Detailed contact and friction data are exposed
@@ -1670,7 +1670,8 @@ must have no outstanding device reads or writes when the call is made, unless th
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><ul class="simple">
-<li><p><strong>ValueError</strong> – If <code class="docutils literal notranslate"><span class="pre">pattern</span></code> is empty, or an array is not C-contiguous.</p></li>
+<li><p><strong>ValueError</strong> – If <code class="docutils literal notranslate"><span class="pre">pattern</span></code> is empty, <code class="docutils literal notranslate"><span class="pre">prim_paths</span></code> is empty with no <code class="docutils literal notranslate"><span class="pre">pattern</span></code>, or an array is not
+    C-contiguous.</p></li>
 <li><p><strong>RuntimeError</strong> – If an array has the wrong dtype, shape or device, N is not the number of selected SDF
     shapes (the message states it) or exceeds 65535, N x Q exceeds 2^31 - 1, the instance is not
     DirectGPU, the scene has not simulated since physics objects last changed, the producer handoff
@@ -1715,7 +1716,7 @@ ordinal (<code class="docutils literal notranslate"><span class="pre">active_cud
 <span class="sig-name descname"><span class="pre">get_object_type</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">prim_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#ovphysx.types.ObjectType" title="ovphysx.types.ObjectType"><span class="pre">ObjectType</span></a></span></span><a class="headerlink" href="#ovphysx.api.PhysX.get_object_type" title="Link to this definition">#</a></dt>
 <dd><p>Classify an authored USD prim by TensorAPI object type.</p>
 <div class="deprecated">
-<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>Object-type lookup is deprecated.</p>
+<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>ovphysx object-type lookup is deprecated; for type-specific reads use <code class="docutils literal notranslate"><span class="pre">SimObjectType</span></code> with <a class="reference internal" href="#ovphysx.api.PhysX.query" title="ovphysx.api.PhysX.query"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.query()</span></code></a> and <a class="reference internal" href="#ovphysx.api.PhysX.read" title="ovphysx.api.PhysX.read"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.read()</span></code></a>. These do not classify an unknown object.</p>
 </div>
 <p>See <code class="xref py py-class docutils literal notranslate"><span class="pre">ObjectType</span></code> for the taxonomy. Paths with no classified
 simulation object return <code class="docutils literal notranslate"><span class="pre">ObjectType.INVALID</span></code> with success. The call
@@ -1844,8 +1845,10 @@ face_index, material) are zeroed. Only object identity is populated.</p>
 
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#ovphysx.api.Operation" title="ovphysx._operations.Operation"><span class="pre">Operation</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#ovphysx.api.Query" title="ovphysx.api.Query"><span class="pre">Query</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#ovphysx.api.PhysX.query" title="Link to this definition">#</a></dt>
 <dd><p>Submit a reusable selector. Handles and metadata require successful completion.</p>
-<p>Explicit prim handles take precedence over a pattern. Selections use ALL
-scope and keep their resolved membership; a whole-type ACTIVE selector is
+<p>Explicit prim handles take precedence over a pattern. An empty prim_paths
+list defers to the pattern; with no pattern it raises ValueError instead of
+selecting the whole set. Selections use ALL scope and keep their resolved
+membership; a whole-type ACTIVE selector is
 reevaluated when a session opens. Metadata is a creation-time snapshot;
 use metadata=False to omit optional discovery work. <code class="docutils literal notranslate"><span class="pre">contacts</span></code> selects
 CONTACT_SENSOR rows and optional paired filters through ContactSelection;
@@ -2018,6 +2021,12 @@ before replaying, and capture again after a gravity change.</p></li>
 
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#ovphysx.api.PhysX.set_config" title="Link to this definition">#</a></dt>
 <dd><p>Set one value retained by this instance.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ValueError</strong> – <code class="docutils literal notranslate"><span class="pre">key</span></code> is not a <a class="reference internal" href="#ovphysx.types.ConfigKey" title="ovphysx.types.ConfigKey"><code class="xref py py-class docutils literal notranslate"><span class="pre">ConfigKey</span></code></a>
+    member. This instance’s settings do not change.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">
@@ -2349,8 +2358,9 @@ context.</p></li>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><ul class="simple">
-<li><p><strong>ValueError</strong> – If a selection is combined with <code class="docutils literal notranslate"><span class="pre">scope=ACTIVE</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern</span></code> is empty, or <code class="docutils literal notranslate"><span class="pre">query</span></code>
-    is combined with a selection or is not an <code class="docutils literal notranslate"><span class="pre">ARTICULATION</span></code> query.</p></li>
+<li><p><strong>ValueError</strong> – If a selection is combined with <code class="docutils literal notranslate"><span class="pre">scope=ACTIVE</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern</span></code> is empty, <code class="docutils literal notranslate"><span class="pre">prim_paths</span></code>
+    is empty with no <code class="docutils literal notranslate"><span class="pre">pattern</span></code>, or <code class="docutils literal notranslate"><span class="pre">query</span></code> is combined with a selection or is not an
+    <code class="docutils literal notranslate"><span class="pre">ARTICULATION</span></code> query.</p></li>
 <li><p><strong>RuntimeError</strong> – If the update fails.</p></li>
 </ul>
 </dd>
@@ -2486,9 +2496,10 @@ Serialize calls on each instance externally.</p>
 <dt class="sig sig-object py" id="ovphysx.api.PhysX.warmup">
 <span class="sig-name descname"><span class="pre">warmup</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#ovphysx.api.PhysX.warmup" title="Link to this definition">#</a></dt>
 <dd><p>Explicitly run the warmup step (synchronous).</p>
-<p>On first call, runs a minimal simulation step (~1ns) to initialize PhysX
-structures. Works in both CPU and GPU mode (in GPU mode this also populates
-DirectGPU buffers).</p>
+<p>On first call, finishes pending PhysX object construction. If every
+attached scene uses CPU dynamics, no simulation step is run and initial
+state is preserved. Otherwise, a minimal simulation step (~1ns) runs on
+all attached scenes, also populating DirectGPU buffers when enabled.</p>
 <p>Normally done automatically on the first tensor read, but calling it
 explicitly lets you control when the latency occurs.</p>
 <p>This function is idempotent. Calling it multiple times has no effect after
@@ -2501,7 +2512,7 @@ attaching a new USD stage.</p>
 </dl>
 <dl class="simple">
 <dt>Side effects:</dt><dd><ul class="simple">
-<li><p>Advances simulation by a minimal timestep on first call.</p></li>
+<li><p>Advances simulation on first call only if an attached scene uses GPU dynamics.</p></li>
 </ul>
 </dd>
 <dt>Threading:</dt><dd><ul class="simple">
@@ -3003,7 +3014,7 @@ always returned in full.</p>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Contact tensor binding backed by IRigidContactView.</p>
 <div class="deprecated">
-<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>The contact-binding API is deprecated and retained for compatibility.</p>
+<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>ovphysx contact bindings are deprecated; use <a class="reference internal" href="#ovphysx.api.PhysX.query" title="ovphysx.api.PhysX.query"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.query()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">contacts=</span></code> for filters) and <a class="reference internal" href="#ovphysx.api.PhysX.read" title="ovphysx.api.PhysX.read"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.read()</span></code></a> on <code class="docutils literal notranslate"><span class="pre">CONTACT_SENSOR</span></code>.</p>
 </div>
 <p>Do not instantiate directly. Use <a class="reference internal" href="#ovphysx.api.PhysX.create_contact_binding" title="ovphysx.api.PhysX.create_contact_binding"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.create_contact_binding()</span></code></a> to
 obtain an instance. The <a class="reference internal" href="#ovphysx.api.ContactBinding.sensor_paths" title="ovphysx.api.ContactBinding.sensor_paths"><code class="xref py py-attr docutils literal notranslate"><span class="pre">sensor_paths</span></code></a> and <a class="reference internal" href="#ovphysx.api.ContactBinding.filter_paths" title="ovphysx.api.ContactBinding.filter_paths"><code class="xref py py-attr docutils literal notranslate"><span class="pre">filter_paths</span></code></a>
@@ -3110,7 +3121,7 @@ existence. On a USD stage a merely <em>deactivated</em> prim still resolves.</p>
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">int</span></span></span><a class="headerlink" href="#ovphysx.api.ContactBinding.read_friction_contact_data" title="Link to this definition">#</a></dt>
 <dd><p>Read detailed friction contact data into flat buffers.</p>
 <div class="deprecated">
-<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>The contact-binding API is deprecated and retained for compatibility.</p>
+<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>ovphysx contact bindings are deprecated; use <a class="reference internal" href="#ovphysx.api.PhysX.query" title="ovphysx.api.PhysX.query"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.query()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">contacts=</span></code> for filters) and <a class="reference internal" href="#ovphysx.api.PhysX.read" title="ovphysx.api.PhysX.read"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.read()</span></code></a> on <code class="docutils literal notranslate"><span class="pre">CONTACT_SENSOR</span></code>.</p>
 </div>
 <p>Returns world-space friction force vectors at friction anchors. These
 anchors need not correspond one-to-one with the contact points from
@@ -3154,7 +3165,7 @@ and retry to obtain a complete result.</p>
 <span class="sig-name descname"><span class="pre">read_friction_force_matrix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">output</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#ovphysx.api.ContactBinding.read_friction_force_matrix" title="Link to this definition">#</a></dt>
 <dd><p>Read friction forces into output, shape <code class="docutils literal notranslate"><span class="pre">[sensor_count,</span> <span class="pre">filter_count,</span> <span class="pre">3]</span></code>.</p>
 <div class="deprecated">
-<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>The contact-binding API is deprecated and retained for compatibility.</p>
+<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>ovphysx contact bindings are deprecated; use <a class="reference internal" href="#ovphysx.api.PhysX.query" title="ovphysx.api.PhysX.query"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.query()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">contacts=</span></code> for filters) and <a class="reference internal" href="#ovphysx.api.PhysX.read" title="ovphysx.api.PhysX.read"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.read()</span></code></a> on <code class="docutils literal notranslate"><span class="pre">CONTACT_SENSOR</span></code>.</p>
 </div>
 <p>Each entry sums world-space friction forces for its sensor/filter pair,
 independently of detailed-contact capacity. Only contacts with configured
@@ -3178,7 +3189,7 @@ nor the dt.</p>
 <span class="sig-name descname"><span class="pre">read_net_friction_forces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">output</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#ovphysx.api.ContactBinding.read_net_friction_forces" title="Link to this definition">#</a></dt>
 <dd><p>Read net friction forces into output, shape <code class="docutils literal notranslate"><span class="pre">[sensor_count,</span> <span class="pre">3]</span></code>.</p>
 <div class="deprecated">
-<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>The contact-binding API is deprecated and retained for compatibility.</p>
+<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>ovphysx contact bindings are deprecated; use <a class="reference internal" href="#ovphysx.api.PhysX.query" title="ovphysx.api.PhysX.query"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.query()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">contacts=</span></code> for filters) and <a class="reference internal" href="#ovphysx.api.PhysX.read" title="ovphysx.api.PhysX.read"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.read()</span></code></a> on <code class="docutils literal notranslate"><span class="pre">CONTACT_SENSOR</span></code>.</p>
 </div>
 <p>Sums world-space friction-anchor forces over all reported contacts of each
 sensor, including contacts with bodies not matched by the configured
@@ -3198,7 +3209,7 @@ This vector sum does not report friction torque.</p>
 <span class="sig-name descname"><span class="pre">read_net_normal_forces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">output</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#ovphysx.api.ContactBinding.read_net_normal_forces" title="Link to this definition">#</a></dt>
 <dd><p>Read net normal forces into output, shape <code class="docutils literal notranslate"><span class="pre">[sensor_count,</span> <span class="pre">3]</span></code>.</p>
 <div class="deprecated">
-<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>The contact-binding API is deprecated and retained for compatibility.</p>
+<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>ovphysx contact bindings are deprecated; use <a class="reference internal" href="#ovphysx.api.PhysX.query" title="ovphysx.api.PhysX.query"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.query()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">contacts=</span></code> for filters) and <a class="reference internal" href="#ovphysx.api.PhysX.read" title="ovphysx.api.PhysX.read"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.read()</span></code></a> on <code class="docutils literal notranslate"><span class="pre">CONTACT_SENSOR</span></code>.</p>
 </div>
 <p>Sums world-space normal forces over all reported contacts of each sensor,
 regardless of filters or detailed-contact capacity. Add
@@ -3224,7 +3235,7 @@ nor the dt.</p>
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">int</span></span></span><a class="headerlink" href="#ovphysx.api.ContactBinding.read_normal_contact_data" title="Link to this definition">#</a></dt>
 <dd><p>Read detailed normal contact data into flat buffers.</p>
 <div class="deprecated">
-<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>The contact-binding API is deprecated and retained for compatibility.</p>
+<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>ovphysx contact bindings are deprecated; use <a class="reference internal" href="#ovphysx.api.PhysX.query" title="ovphysx.api.PhysX.query"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.query()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">contacts=</span></code> for filters) and <a class="reference internal" href="#ovphysx.api.PhysX.read" title="ovphysx.api.PhysX.read"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.read()</span></code></a> on <code class="docutils literal notranslate"><span class="pre">CONTACT_SENSOR</span></code>.</p>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">contact_forces</span></code> contains scalar normal forces. Multiply each scalar
 by the corresponding <code class="docutils literal notranslate"><span class="pre">normals</span></code> vector to obtain the world-space
@@ -3252,7 +3263,7 @@ and retry to obtain a complete result.</p>
 <span class="sig-name descname"><span class="pre">read_normal_force_matrix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">output</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#ovphysx.api.ContactBinding.read_normal_force_matrix" title="Link to this definition">#</a></dt>
 <dd><p>Read normal forces into output, shape <code class="docutils literal notranslate"><span class="pre">[sensor_count,</span> <span class="pre">filter_count,</span> <span class="pre">3]</span></code>.</p>
 <div class="deprecated">
-<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>The contact-binding API is deprecated and retained for compatibility.</p>
+<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>ovphysx contact bindings are deprecated; use <a class="reference internal" href="#ovphysx.api.PhysX.query" title="ovphysx.api.PhysX.query"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.query()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">contacts=</span></code> for filters) and <a class="reference internal" href="#ovphysx.api.PhysX.read" title="ovphysx.api.PhysX.read"><code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.read()</span></code></a> on <code class="docutils literal notranslate"><span class="pre">CONTACT_SENSOR</span></code>.</p>
 </div>
 <p>Each entry sums world-space normal forces for its sensor/filter pair,
 independently of detailed-contact capacity. Adding
@@ -4292,6 +4303,12 @@ use <code class="docutils literal notranslate"><span class="pre">PhysXConfig.car
 
 <span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#ovphysx.api.set_global_config" title="Link to this definition">#</a></dt>
 <dd><p>Set one process-global value. Environment overrides remain authoritative.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ValueError</strong> – <code class="docutils literal notranslate"><span class="pre">key</span></code> is not a <a class="reference internal" href="#ovphysx.types.GlobalConfigKey" title="ovphysx.types.GlobalConfigKey"><code class="xref py py-class docutils literal notranslate"><span class="pre">GlobalConfigKey</span></code></a>
+    member. No setting changes.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -5187,7 +5204,7 @@ stable until a structural change.</p>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">IntEnum</span></code></p>
 <p>TensorAPI object classification. Mirrors <code class="docutils literal notranslate"><span class="pre">ovphysx_object_type_t</span></code> in the legacy C header.</p>
 <div class="deprecated">
-<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>Object-type lookup via <code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.get_object_type()</span></code> is deprecated.</p>
+<p><span class="versionmodified deprecated">Deprecated since version 0.6.0: </span>ovphysx object-type lookup via <code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.get_object_type()</span></code> is deprecated; for type-specific reads use <a class="reference internal" href="#ovphysx.types.SimObjectType" title="ovphysx.types.SimObjectType"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimObjectType</span></code></a> with <code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.query()</span></code> and <code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.read()</span></code>. These do not classify an unknown object.</p>
 </div>
 <p>Returned by <code class="xref py py-meth docutils literal notranslate"><span class="pre">PhysX.get_object_type()</span></code>. Standalone UsdPhysics joints are
 <code class="docutils literal notranslate"><span class="pre">JOINT</span></code>; plugin-registered custom joints are <code class="docutils literal notranslate"><span class="pre">CUSTOM_JOINT</span></code>; articulation
@@ -11132,7 +11149,7 @@ authored velocities in the body frame instead of world space.</p>
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       

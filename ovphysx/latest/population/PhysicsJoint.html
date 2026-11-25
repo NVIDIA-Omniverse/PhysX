@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="../_static/modal-table.js"></script>
-    <script src="../_static/documentation_options.js?v=a85d417d"></script>
+    <script src="../_static/documentation_options.js?v=cc929139"></script>
     <script src="../_static/doctools.js?v=9bcbadda"></script>
     <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="../_static/searchtools.js"></script>
@@ -1032,6 +1032,7 @@
 <section id="notes">
 <h2>Notes<a class="headerlink" href="#notes" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>Live edits to physics:localPos0, physics:localPos1, physics:localRot0 and physics:localRot1 are not applied to articulation joints once created. Author these frames before attaching the stage, or detach and reattach the edited stage. See <a class="reference internal" href="../read_write/limitations.html"><span class="std std-doc">runtime joint-frame limitations</span></a>.</p></li>
 <li><p>Enumeration is one exact prim-type query per joint type, so prims whose type merely derives from PhysicsJoint are not found; the type list is closed apart from consumer-registered custom joint tokens. physics:localPos0 is only the fallback probe column: normally the query’s discovered-attribute set materialises the prim list, so a joint with no authored localPos0 is still found.</p></li>
 <li><p>A prim typed exactly PhysicsJoint is the D6 joint. Its multi-apply instance names are: PhysicsLimitAPI and PhysicsDriveAPI: transX, transY, transZ, rotX, rotY, rotZ, distance; PhysicsJointStateAPI: transX, transY, transZ, rotX, rotY, rotZ (no distance); PhysxLimitAPI: the same seven as PhysicsLimitAPI; PhysxJointAxisAPI and PhysxDrivePerformanceEnvelopeAPI: rotX, rotY, rotZ only.</p></li>
 <li><p>Minimal column set for a working joint between two bodies: the prim type token, physics:body0 and physics:body1. Everything else falls to the parser defaults above; localPos0/1 default to the body origins.</p></li>
@@ -1143,7 +1144,7 @@
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       

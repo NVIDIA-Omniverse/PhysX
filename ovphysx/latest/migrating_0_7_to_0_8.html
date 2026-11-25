@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="_static/modal-table.js"></script>
-    <script src="_static/documentation_options.js?v=a85d417d"></script>
+    <script src="_static/documentation_options.js?v=cc929139"></script>
     <script src="_static/doctools.js?v=9bcbadda"></script>
     <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="_static/searchtools.js"></script>
@@ -958,23 +958,6 @@ against <code class="docutils literal notranslate"><span class="pre">OVX_INVALID
 integer token must not be 0 or <code class="docutils literal notranslate"><span class="pre">2**64</span> <span class="pre">-</span> <span class="pre">1</span></code>.</p></li>
 </ul>
 </section>
-<section id="physics-only-population-needs-no-world-matrix-cleanup">
-<h2>Physics-only population needs no world-matrix cleanup<a class="headerlink" href="#physics-only-population-needs-no-world-matrix-cleanup" title="Link to this heading">#</a></h2>
-<p>The 0.7 guide told producers that populate with <code class="docutils literal notranslate"><span class="pre">PopulationDomain.PHYSICS</span></code>
-alone to delete <code class="docutils literal notranslate"><span class="pre">omni:fabric:worldMatrix</span></code> before sealing (Python
-<code class="docutils literal notranslate"><span class="pre">stage.delete_attributes()</span></code>, C <code class="docutils literal notranslate"><span class="pre">ovstage_delete_attributes()</span></code>), so ovphysx would
-compose <code class="docutils literal notranslate"><span class="pre">omni:xform</span></code> up the parent chain. Remove that code when you move to the
-physics population description:</p>
-<ul class="simple">
-<li><p>Sealing the population ordinal with <code class="docutils literal notranslate"><span class="pre">advance_write_floor()</span></code>, which attach
-already requires, replaces each prim’s local-matrix seed with its composed
-world matrix. A body under a transformed parent attaches at its world pose
-without the deletion or an explicit <code class="docutils literal notranslate"><span class="pre">compute_hierarchy()</span></code> call.</p></li>
-<li><p>Vehicle-wheel output needs that sealed column.</p></li>
-</ul>
-<p><a class="reference internal" href="ovstage_integration.html#when-the-physics-description-alone-is-enough"><span class="std std-ref">When the physics description alone is enough</span></a>
-describes the 0.8 behavior.</p>
-</section>
 <section id="inverse-dynamics-reads-carry-their-own-shape">
 <h2>Inverse-dynamics reads carry their own shape<a class="headerlink" href="#inverse-dynamics-reads-carry-their-own-shape" title="Link to this heading">#</a></h2>
 <p>In 0.7, <code class="docutils literal notranslate"><span class="pre">jacobian</span></code>, <code class="docutils literal notranslate"><span class="pre">massMatrix</span></code>, <code class="docutils literal notranslate"><span class="pre">coriolisForce</span></code>, <code class="docutils literal notranslate"><span class="pre">gravityForce</span></code>, and
@@ -1074,7 +1057,6 @@ describes the layout.</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#calls-can-now-return-before-they-finish">Calls can now return before they finish</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#attribute-names-follow-ovstage-0-4">Attribute names follow ovstage 0.4</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#physics-only-population-needs-no-world-matrix-cleanup">Physics-only population needs no world-matrix cleanup</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#inverse-dynamics-reads-carry-their-own-shape">Inverse-dynamics reads carry their own shape</a></li>
 </ul>
   </nav></div>
@@ -1123,7 +1105,7 @@ describes the layout.</p>
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       

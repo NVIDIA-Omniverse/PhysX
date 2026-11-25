@@ -18,7 +18,7 @@
  * @implements REQ-CAPI-BINDING-DEVICE-001
  * @covers AC-1 AC-2 AC-3 AC-4 AC-5
  * @implements REQ-CAPI-OBJECTTYPE-001
- * @covers AC-2 AC-3 AC-4
+ * @covers AC-2 AC-3 AC-4 AC-5
  * @implements REQ-CAPI-SDFVIEW-001
  * @covers AC-1 AC-2 AC-3 AC-4 AC-5
  * @implements REQ-CAPI-BINDING-STALE-001
@@ -453,20 +453,21 @@ extern "C" {
      * @anchor ovphysx_tensor_auto_warmup_note
      * @par Tensor auto-warmup note
      * The first tensor read or write after loading USD may perform an automatic
-     * warmup simulation step to initialize PhysX lazy structures. In GPU mode
-     * this also initializes DirectGPU buffers.
+     * warmup to finish pending PhysX object construction. If every attached scene
+     * uses CPU dynamics, warmup does not simulate and preserves the initial state.
      *
-     * The warmup is a real physics step that advances simulation time by a minimal
-     * timestep (~1ns). Physics state may change infinitesimally. This is not a dry run.
+     * If any attached scene uses GPU dynamics, warmup runs a real physics step
+     * with a minimal timestep (~1ns) on all attached scenes, also initializing
+     * DirectGPU buffers when enabled. This is not a dry run.
      *
      * For deterministic behavior, explicitly control warmup timing by loading USD,
      * waiting for completion, then calling ovphysx_warmup() before the first
      * tensor read or write. To have the first observed state change happen under
      * a chosen timestep instead, call ovphysx_step() explicitly with that dt.
      *
-     * Because warmup is a real simulation step, a true "pre-warmup" tensor state
-     * cannot be observed. Calling ovphysx_warmup() explicitly only makes the timing
-     * of that unavoidable step predictable.
+     * For attachments containing a GPU scene, a true "pre-warmup" tensor state
+     * cannot be observed through a binding. Calling ovphysx_warmup() explicitly
+     * only makes the timing of that step predictable.
      */
 
     /**
@@ -1030,7 +1031,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_create_contact_binding(
         ovphysx_instance_handle_t handle,
         const ovphysx_string_t* sensor_patterns,
@@ -1050,7 +1051,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_destroy_contact_binding(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle);
@@ -1067,7 +1068,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_get_contact_binding_spec(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle,
@@ -1096,7 +1097,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_contact_binding_get_sensor_paths(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle,
@@ -1126,7 +1127,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR for contact data; resolved filter-path lookup has no direct successor")
     ovphysx_result_t ovphysx_contact_binding_get_filter_paths(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle,
@@ -1151,7 +1152,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_get_contact_binding_capacity(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle,
@@ -1173,7 +1174,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_read_contact_net_normal_forces(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle,
@@ -1196,7 +1197,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_read_contact_net_friction_forces(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle,
@@ -1218,7 +1219,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_read_contact_normal_force_matrix(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle,
@@ -1241,7 +1242,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_read_contact_friction_force_matrix(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle,
@@ -1319,7 +1320,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_read_normal_contact_data(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle,
@@ -1393,7 +1394,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_read_friction_contact_data(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle,
@@ -1479,7 +1480,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_read_raw_contact_data(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle,
@@ -1539,7 +1540,7 @@ extern "C" {
      * @deprecated The contact-binding API is deprecated and retained for compatibility.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx contact bindings are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx contact bindings are deprecated; use ovphysx_query or ovphysx_query_contacts and ovphysx_read on OVPHYSX_QUERY_TARGET_CONTACT_SENSOR")
     ovphysx_result_t ovphysx_contact_binding_get_other_actor_paths_from_ids(
         ovphysx_instance_handle_t handle,
         ovphysx_contact_binding_handle_t contact_handle,
@@ -1582,7 +1583,7 @@ extern "C" {
      * @deprecated Object-type lookup is deprecated.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx_get_object_type is deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx_get_object_type is deprecated; for type-specific reads use ovphysx_query_target_t with ovphysx_query / ovphysx_read (not an object classification API)")
     ovphysx_result_t ovphysx_get_object_type(
         ovphysx_instance_handle_t handle,
         ovphysx_string_t prim_path,
@@ -1867,7 +1868,7 @@ extern "C" {
      *   the tensors on every call.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx SDF views are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx SDF views are deprecated; use ovphysx_evaluate_sdf_shapes over an OVPHYSX_QUERY_TARGET_SDF_SHAPE query")
     ovphysx_result_t ovphysx_create_sdf_view(
         ovphysx_instance_handle_t handle,
         ovphysx_string_t pattern,
@@ -1887,7 +1888,7 @@ extern "C" {
      *   (ovphysx_geometry_query.h) over an OVPHYSX_QUERY_TARGET_SDF_SHAPE query.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx SDF views are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx SDF views are deprecated; use ovphysx_evaluate_sdf_shapes over an OVPHYSX_QUERY_TARGET_SDF_SHAPE query")
     ovphysx_result_t ovphysx_sdf_view_get_count(
         ovphysx_instance_handle_t handle,
         ovphysx_sdf_view_handle_t sdf_handle,
@@ -1906,7 +1907,7 @@ extern "C" {
      *   (ovphysx_geometry_query.h) over an OVPHYSX_QUERY_TARGET_SDF_SHAPE query.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx SDF views are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx SDF views are deprecated; use ovphysx_evaluate_sdf_shapes over an OVPHYSX_QUERY_TARGET_SDF_SHAPE query")
     ovphysx_result_t ovphysx_sdf_view_get_max_query_points(
         ovphysx_instance_handle_t handle,
         ovphysx_sdf_view_handle_t sdf_handle,
@@ -1936,7 +1937,7 @@ extern "C" {
      *   (ovphysx_geometry_query.h) over an OVPHYSX_QUERY_TARGET_SDF_SHAPE query.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx SDF views are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx SDF views are deprecated; use ovphysx_evaluate_sdf_shapes over an OVPHYSX_QUERY_TARGET_SDF_SHAPE query")
     ovphysx_result_t ovphysx_evaluate_sdf(
         ovphysx_instance_handle_t handle,
         ovphysx_sdf_view_handle_t sdf_handle,
@@ -1960,7 +1961,7 @@ extern "C" {
      *   (ovphysx_geometry_query.h) over an OVPHYSX_QUERY_TARGET_SDF_SHAPE query.
      */
     OVPHYSX_API OVPHYSX_DEPRECATED_MSG(
-        "ovphysx SDF views are deprecated; include <ovphysx/ovphysx_legacy.h>")
+        "ovphysx SDF views are deprecated; use ovphysx_evaluate_sdf_shapes over an OVPHYSX_QUERY_TARGET_SDF_SHAPE query")
     ovphysx_result_t ovphysx_destroy_sdf_view(
         ovphysx_instance_handle_t handle,
         ovphysx_sdf_view_handle_t sdf_handle);

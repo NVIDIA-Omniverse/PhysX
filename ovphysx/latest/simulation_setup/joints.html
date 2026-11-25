@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="../_static/modal-table.js"></script>
-    <script src="../_static/documentation_options.js?v=a85d417d"></script>
+    <script src="../_static/documentation_options.js?v=cc929139"></script>
     <script src="../_static/doctools.js?v=9bcbadda"></script>
     <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="../_static/searchtools.js"></script>
@@ -1105,8 +1105,8 @@ and are defined by prim type with codeless schemas:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">gear</span> <span class="o">=</span> <span class="n">stage</span><span class="o">.</span><span class="n">DefinePrim</span><span class="p">(</span><span class="s2">&quot;/World/gearJoint&quot;</span><span class="p">,</span> <span class="s2">&quot;PhysxPhysicsGearJoint&quot;</span><span class="p">)</span>
 <span class="n">gear</span><span class="o">.</span><span class="n">CreateRelationship</span><span class="p">(</span><span class="s2">&quot;physics:body0&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">SetTargets</span><span class="p">([</span><span class="s2">&quot;/World/gear0&quot;</span><span class="p">])</span>
 <span class="n">gear</span><span class="o">.</span><span class="n">CreateRelationship</span><span class="p">(</span><span class="s2">&quot;physics:body1&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">SetTargets</span><span class="p">([</span><span class="s2">&quot;/World/gear1&quot;</span><span class="p">])</span>
-<span class="n">gear</span><span class="o">.</span><span class="n">CreateRelationship</span><span class="p">(</span><span class="s2">&quot;physxGearJoint:hinge0&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">SetTargets</span><span class="p">([</span><span class="s2">&quot;/World/revoluteJoint0&quot;</span><span class="p">])</span>
-<span class="n">gear</span><span class="o">.</span><span class="n">CreateRelationship</span><span class="p">(</span><span class="s2">&quot;physxGearJoint:hinge1&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">SetTargets</span><span class="p">([</span><span class="s2">&quot;/World/revoluteJoint1&quot;</span><span class="p">])</span>
+<span class="n">gear</span><span class="o">.</span><span class="n">CreateRelationship</span><span class="p">(</span><span class="s2">&quot;physics:hinge0&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">SetTargets</span><span class="p">([</span><span class="s2">&quot;/World/revoluteJoint0&quot;</span><span class="p">])</span>
+<span class="n">gear</span><span class="o">.</span><span class="n">CreateRelationship</span><span class="p">(</span><span class="s2">&quot;physics:hinge1&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">SetTargets</span><span class="p">([</span><span class="s2">&quot;/World/revoluteJoint1&quot;</span><span class="p">])</span>
 </pre></div>
 </div>
 <blockquote>
@@ -1238,7 +1238,7 @@ for joints, and joint instancing is not supported for articulation joints. Refer
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       

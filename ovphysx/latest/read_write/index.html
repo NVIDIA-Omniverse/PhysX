@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="../_static/modal-table.js"></script>
-    <script src="../_static/documentation_options.js?v=a85d417d"></script>
+    <script src="../_static/documentation_options.js?v=cc929139"></script>
     <script src="../_static/doctools.js?v=9bcbadda"></script>
     <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="../_static/searchtools.js"></script>
@@ -1344,11 +1344,13 @@ no live object matches nothing.</p></li>
 <code class="docutils literal notranslate"><span class="pre">**</span></code> and the last component behave — are exact and differ from a shell glob; see
 <a class="reference internal" href="path_patterns.html"><span class="std std-doc">Path patterns</span></a>.</p></li>
 </ul>
-<p>When both are given, <code class="docutils literal notranslate"><span class="pre">prim_paths</span></code> wins and <code class="docutils literal notranslate"><span class="pre">pattern</span></code> is ignored. A selected query has <strong>no scope</strong>:
-it covers every selected object, sleeping ones included, and stays valid across steps until a
-structural change. In Python, combining a selection with <code class="docutils literal notranslate"><span class="pre">scope=ACTIVE</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>; for
-only the objects that moved, use the whole-set <code class="docutils literal notranslate"><span class="pre">ACTIVE</span></code> query. A selection that matches no object
-is a valid empty query.</p>
+<p>When both are given, <code class="docutils literal notranslate"><span class="pre">prim_paths</span></code> wins and <code class="docutils literal notranslate"><span class="pre">pattern</span></code> is ignored. An empty <code class="docutils literal notranslate"><span class="pre">prim_paths</span></code> list names
+no prim, so <code class="docutils literal notranslate"><span class="pre">pattern</span></code> applies; with no <code class="docutils literal notranslate"><span class="pre">pattern</span></code> either, C rejects the selection with
+<code class="docutils literal notranslate"><span class="pre">OVPHYSX_API_INVALID_ARGUMENT</span></code> and Python raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, instead of selecting every object.
+A selected query has <strong>no scope</strong>: it covers every selected object, sleeping ones included, and
+stays valid across steps until a structural change. In Python, combining a selection with
+<code class="docutils literal notranslate"><span class="pre">scope=ACTIVE</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>; for only the objects that moved, use the whole-set <code class="docutils literal notranslate"><span class="pre">ACTIVE</span></code>
+query. A selection that matches no object is a valid empty query.</p>
 <p>Either kind of selection names prims, and the query keeps the objects of its type among them. An
 <code class="docutils literal notranslate"><span class="pre">ARTICULATION</span></code> query also keeps each articulation one of whose links or joints is selected; every
 other type keeps only the objects whose own prim is selected. See
@@ -1542,7 +1544,7 @@ the <a class="reference internal" href="attributes/index.html"><span class="std 
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       

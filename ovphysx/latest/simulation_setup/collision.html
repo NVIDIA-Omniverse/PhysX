@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="../_static/modal-table.js"></script>
-    <script src="../_static/documentation_options.js?v=a85d417d"></script>
+    <script src="../_static/documentation_options.js?v=cc929139"></script>
     <script src="../_static/doctools.js?v=9bcbadda"></script>
     <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="../_static/searchtools.js"></script>
@@ -1045,9 +1045,11 @@ replaces the deprecated SDF view (<code class="docutils literal notranslate"><sp
 <section id="cooking-mesh-colliders">
 <h2>Cooking Mesh Colliders<a class="headerlink" href="#cooking-mesh-colliders" title="Link to this heading">#</a></h2>
 <p>Generating a collision approximation from mesh data is called <strong>cooking</strong>, and
-its output is <strong>cooking data</strong>. ovphysx cooks colliders that need it when a stage
-is attached, blocking until the required data is available (from cache or freshly
-computed). To persist cooked results across runs, configure a cooked-collider
+its output is <strong>cooking data</strong>. The attach task waits until the required data is
+available (from cache or freshly computed). Detach runs after earlier tasks and
+does not interrupt attach-time cooking. Destroying the instance also waits for
+a running attach to finish; see the <a class="reference internal" href="../developer_guide.html#execution-model"><span class="std std-ref">execution model</span></a>.</p>
+<p>To persist cooked results across runs, configure a cooked-collider
 cache directory through <code class="docutils literal notranslate"><span class="pre">set_global_config(GlobalConfigKey.COOKED_COLLIDER_CACHE_DIRECTORY,</span> <span class="pre">...)</span></code> before create — refer to the
 cooked-collider cache (UJITSO) section of the
 <a class="reference internal" href="../developer_guide.html"><span class="std std-doc">Developer Guide</span></a> for details.</p>
@@ -1338,7 +1340,7 @@ systems do not collide, as described in <a class="reference internal" href="part
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       

@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="_static/modal-table.js"></script>
-    <script src="_static/documentation_options.js?v=a85d417d"></script>
+    <script src="_static/documentation_options.js?v=cc929139"></script>
     <script src="_static/doctools.js?v=9bcbadda"></script>
     <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="_static/searchtools.js"></script>
@@ -2091,9 +2091,8 @@ Reported by the task wait: no attached ovstage, a call after warmup / the first 
 <dt class="sig sig-object cpp" id="_CPPv414ovphysx_warmup25ovphysx_instance_handle_t">
 <span id="_CPPv314ovphysx_warmup25ovphysx_instance_handle_t"></span><span id="_CPPv214ovphysx_warmup25ovphysx_instance_handle_t"></span><span id="ovphysx_warmup__ovphysx_instance_handle_t"></span><span class="target" id="group__ovphysx__simulation_1ga1115e13d8dc8f977efacfd777956f55a"></span><a class="reference internal" href="#_CPPv416ovphysx_result_t" title="ovphysx_result_t"><span class="n"><span class="pre">ovphysx_result_t</span></span></a><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">ovphysx_warmup</span></span></span><span class="sig-paren">(</span><em class="sig-param"><a class="reference internal" href="#_CPPv425ovphysx_instance_handle_t" title="ovphysx_instance_handle_t"><span class="n"><span class="pre">ovphysx_instance_handle_t</span></span></a><span class="w"> </span><span class="n sig-param"><span class="pre">handle</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv414ovphysx_warmup25ovphysx_instance_handle_t" title="Link to this definition">#</a><br /></dt>
 <dd><p>Explicitly run the warmup step (optional, synchronous). </p>
-<p>On first use, a real simulation step with a minimal timestep (~1ns) is run to initialize PhysX structures and disable per-step Fabric sync overhead. This is done automatically by legacy tensor-binding reads (auto-warmup). Session reads through ovphysx_read() do not auto-warm; call this explicitly to control when the latency occurs.</p>
-<p>Works in both CPU and GPU mode. In GPU mode, this also populates DirectGPU buffers.</p>
-<p>IMPORTANT: The warmup advances simulation state (positions may change infinitesimally). It is NOT a “dry run”. For deterministic initial conditions, call this before reading initial tensor state.</p>
+<p>On first use, finishes pending PhysX object construction. If every attached scene uses CPU dynamics, no simulation step is run. Otherwise, a real simulation step with a minimal timestep (~1ns) initializes GPU structures, including DirectGPU buffers when enabled. Legacy tensor-binding reads do this automatically (auto-warmup). Session reads through ovphysx_read() do not auto-warm; call this explicitly to control when the latency occurs.</p>
+<p>IMPORTANT: When any attached scene uses GPU dynamics, warmup advances all attached scenes. It is not a “dry run”. Call this before reading initial tensor state to control when that step occurs. CPU-only attachments preserve their initial simulation state.</p>
 <p>This function is idempotent. Calling it multiple times has no effect after the first successful call (per stage). Warmup state resets when the stage changes through detach and attach.</p>
 <p><div class="highlight-c notranslate"><div class="highlight"><pre><span></span><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;ovphysx/ovphysx.h&gt;</span>
 
@@ -2104,7 +2103,7 @@ Reported by the task wait: no attached ovstage, a call after warmup / the first 
 </pre></div>
 </div>
  <dl class="simple">
-<dt><strong>Side Effects</strong></dt><dd><p>Advances simulation by a minimal timestep on first call. Disables per-step Fabric sync (enabling direct TensorAPI mode).</p>
+<dt><strong>Side Effects</strong></dt><dd><p>If any attached scene uses GPU dynamics, advances simulation by a minimal timestep on first call.</p>
 </dd>
 <dt><strong>Errors</strong></dt><dd><p><ul class="simple">
 <li><p>OVPHYSX_API_ERROR for internal failures</p></li>
@@ -3152,13 +3151,13 @@ Python counterpart is <code class="docutils literal notranslate"><span class="pr
 <span class="sig-paren">)</span><a class="headerlink" href="#_CPPv427ovphysx_read_tensor_binding25ovphysx_instance_handle_t31ovphysx_tensor_binding_handle_tP8DLTensor" title="Link to this definition">#</a><br /></dt>
 <dd><p><span class="target" id="group__ovphysx__tensor__binding_1ovphysx_tensor_auto_warmup_note"></span></p>
 <p>
-The warmup is a real physics step that advances simulation time by a minimal timestep (~1ns). Physics state may change infinitesimally. This is not a dry run.<dl class="simple">
-<dt><strong>Tensor auto-warmup note</strong></dt><dd><p>The first tensor read or write after loading USD may perform an automatic warmup simulation step to initialize PhysX lazy structures. In GPU mode this also initializes DirectGPU buffers.</p>
+If any attached scene uses GPU dynamics, warmup runs a real physics step with a minimal timestep (~1ns) on all attached scenes, also initializing DirectGPU buffers when enabled. This is not a dry run.<dl class="simple">
+<dt><strong>Tensor auto-warmup note</strong></dt><dd><p>The first tensor read or write after loading USD may perform an automatic warmup to finish pending PhysX object construction. If every attached scene uses CPU dynamics, warmup does not simulate and preserves the initial state.</p>
 </dd>
 </dl>
 </p>
 <p>For deterministic behavior, explicitly control warmup timing by loading USD, waiting for completion, then calling ovphysx_warmup() before the first tensor read or write. To have the first observed state change happen under a chosen timestep instead, call ovphysx_step() explicitly with that dt.</p>
-<p>Because warmup is a real simulation step, a true “pre-warmup” tensor state cannot be observed. Calling ovphysx_warmup() explicitly only makes the timing of that unavoidable step predictable. Read data from simulation into a user-provided DLTensor (synchronous).</p>
+<p>For attachments containing a GPU scene, a true “pre-warmup” tensor state cannot be observed through a binding. Calling ovphysx_warmup() explicitly only makes the timing of that step predictable. Read data from simulation into a user-provided DLTensor (synchronous).</p>
 <p>NOTE: On the first tensor read after loading USD, an automatic warmup simulation step may be performed. See tensor auto-warmup note.</p>
 <p>DLTensor requirements:<ul class="simple">
 <li><p>MUST be pre-allocated with correct shape (use ovphysx_get_tensor_binding_spec())</p></li>
@@ -7721,8 +7720,7 @@ For OVPHYSX_QUERY_TARGET_ARTICULATION, ACTIVE includes an articulation when any 
 <dl class="cpp var">
 <dt class="sig sig-object cpp" id="_CPPv4N26ovphysx_wait_task_result_t12pending_taskE">
 <span id="_CPPv3N26ovphysx_wait_task_result_t12pending_taskE"></span><span id="_CPPv2N26ovphysx_wait_task_result_t12pending_taskE"></span><span id="ovphysx_wait_task_result_t::pending_task__ovphysx_enqueue_result_t"></span><span class="target" id="structovphysx__wait__task__result__t_1a97a2e32f1bcf0e850734b327177705d0"></span><a class="reference internal" href="#_CPPv424ovphysx_enqueue_result_t" title="ovphysx_enqueue_result_t"><span class="n"><span class="pre">ovphysx_enqueue_result_t</span></span></a><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">pending_task</span></span></span><a class="headerlink" href="#_CPPv4N26ovphysx_wait_task_result_t12pending_taskE" title="Link to this definition">#</a><br /></dt>
-<dd><p>Earliest pending task; zero if none, or if wait_all times out before capturing its cutoff. </p>
-<p>That early timeout requires a retry. </p>
+<dd><p>Pending task, or the earliest pending task within the wait_all cutoff; zero if none. </p>
 </dd></dl>
 
 </div>
@@ -8177,7 +8175,7 @@ For OVPHYSX_QUERY_TARGET_ARTICULATION, ACTIVE includes an articulation when any 
 <dt class="sig sig-object cpp" id="c.OVPHYSX_ATTR_CENTER_OF_MASS_ORIENTATION">
 <span class="target" id="ovphysx__attributes_8h_1ae33c5c80505219f12afc5272feb89c4e"></span><span class="sig-name descname"><span class="n"><span class="pre">OVPHYSX_ATTR_CENTER_OF_MASS_ORIENTATION</span></span></span><a class="headerlink" href="#c.OVPHYSX_ATTR_CENTER_OF_MASS_ORIENTATION" title="Link to this definition">#</a><br /></dt>
 <dd><p>COM frame rotation. </p>
-<p>RIGID_BODY (default): COM frame rotation. Type: f32; units: dimensionless; frame: body. Read: fixed, shape [objects], 4 lanes; xyzw; residency: host. Write: fixed, shape [objects], 4 lanes; xyzw; residency: host.</p>
+<p>RIGID_BODY (default): COM frame rotation. Type: f32; units: dimensionless; frame: body. Read: fixed, shape [objects], 4 lanes; xyzw; residency: host. Write: fixed, shape [objects], 4 lanes; xyzw; residency: host. For a character-controller row, this rotation is in the reported orientation frame. Composing it with orientation recovers the actor mass frame.</p>
 <p>ARTICULATION_LINK (default): COM frame rotation. Type: f32; units: dimensionless; frame: body. Read: fixed, shape [objects], 4 lanes; xyzw; residency: host. Write: fixed, shape [objects], 4 lanes; xyzw; residency: host. </p>
 </dd></dl>
 
@@ -8185,7 +8183,7 @@ For OVPHYSX_QUERY_TARGET_ARTICULATION, ACTIVE includes an articulation when any 
 <dt class="sig sig-object cpp" id="c.OVPHYSX_ATTR_CENTER_OF_MASS_POSITION">
 <span class="target" id="ovphysx__attributes_8h_1a62c4d16ca2b44b7ffba07c60ac7376ee"></span><span class="sig-name descname"><span class="n"><span class="pre">OVPHYSX_ATTR_CENTER_OF_MASS_POSITION</span></span></span><a class="headerlink" href="#c.OVPHYSX_ATTR_CENTER_OF_MASS_POSITION" title="Link to this definition">#</a><br /></dt>
 <dd><p>COM offset. </p>
-<p>RIGID_BODY (default): COM offset. Type: f32; units: distance; frame: body. Read: fixed, shape [objects], 3 lanes; residency: host. Write: fixed, shape [objects], 3 lanes; residency: host.</p>
+<p>RIGID_BODY (default): COM offset. Type: f32; units: distance; frame: body. Read: fixed, shape [objects], 3 lanes; residency: host. Write: fixed, shape [objects], 3 lanes; residency: host. For a character-controller row, this offset is in the reported orientation frame.</p>
 <p>ARTICULATION_LINK (default): COM offset. Type: f32; units: distance; frame: body. Read: fixed, shape [objects], 3 lanes; residency: host. Write: fixed, shape [objects], 3 lanes; residency: host. </p>
 </dd></dl>
 
@@ -8901,7 +8899,7 @@ For OVPHYSX_QUERY_TARGET_ARTICULATION, ACTIVE includes an articulation when any 
 <dt class="sig sig-object cpp" id="c.OVPHYSX_ATTR_INERTIA">
 <span class="target" id="ovphysx__attributes_8h_1a40b0319dd336523b13af4c8bfffdd9f1"></span><span class="sig-name descname"><span class="n"><span class="pre">OVPHYSX_ATTR_INERTIA</span></span></span><a class="headerlink" href="#c.OVPHYSX_ATTR_INERTIA" title="Link to this definition">#</a><br /></dt>
 <dd><p>inertia tensor. </p>
-<p>RIGID_BODY (default): inertia tensor. Type: f32; units: mass * distance^2; frame: center_of_mass. Read: fixed, shape [objects], 9 lanes; column major; residency: host. Write: fixed, shape [objects], 9 lanes; column major; residency: host.</p>
+<p>RIGID_BODY (default): inertia tensor. Type: f32; units: mass * distance^2; frame: center_of_mass. Read: fixed, shape [objects], 9 lanes; column major; residency: host. Write: fixed, shape [objects], 9 lanes; column major; residency: host. For a character-controller row, this tensor is in the reported orientation frame. Composing it with orientation recovers the actor inertia.</p>
 <p>ARTICULATION_LINK (default): inertia tensor. Type: f32; units: mass * distance^2; frame: center_of_mass. Read: fixed, shape [objects], 9 lanes; column major; residency: host. Write: fixed, shape [objects], 9 lanes; column major; residency: host. </p>
 </dd></dl>
 
@@ -8909,7 +8907,7 @@ For OVPHYSX_QUERY_TARGET_ARTICULATION, ACTIVE includes an articulation when any 
 <dt class="sig sig-object cpp" id="c.OVPHYSX_ATTR_INVERSE_INERTIA">
 <span class="target" id="ovphysx__attributes_8h_1a8c0d39d47891cef57f07abe239462323"></span><span class="sig-name descname"><span class="n"><span class="pre">OVPHYSX_ATTR_INVERSE_INERTIA</span></span></span><a class="headerlink" href="#c.OVPHYSX_ATTR_INVERSE_INERTIA" title="Link to this definition">#</a><br /></dt>
 <dd><p>inverse inertia. </p>
-<p>RIGID_BODY (default): inverse inertia. Type: f32; units: 1 / (mass * distance^2); frame: center_of_mass. Read: fixed, shape [objects], 9 lanes; column major; residency: host.</p>
+<p>RIGID_BODY (default): inverse inertia. Type: f32; units: 1 / (mass * distance^2); frame: center_of_mass. Read: fixed, shape [objects], 9 lanes; column major; residency: host. For a character-controller row, this tensor is in the reported orientation frame, the same frame as inertia.</p>
 <p>ARTICULATION_LINK (default): inverse inertia. Type: f32; units: 1 / (mass * distance^2); frame: center_of_mass. Read: fixed, shape [objects], 9 lanes; column major; residency: host. </p>
 </dd></dl>
 
@@ -9197,7 +9195,7 @@ For OVPHYSX_QUERY_TARGET_ARTICULATION, ACTIVE includes an articulation when any 
 <dt class="sig sig-object cpp" id="c.OVPHYSX_ATTR_ORIENTATION">
 <span class="target" id="ovphysx__attributes_8h_1a2cdfd0ae1e2545ac3380fbec689bb1e1"></span><span class="sig-name descname"><span class="n"><span class="pre">OVPHYSX_ATTR_ORIENTATION</span></span></span><a class="headerlink" href="#c.OVPHYSX_ATTR_ORIENTATION" title="Link to this definition">#</a><br /></dt>
 <dd><p>rotation. </p>
-<p>RIGID_BODY (default): rotation. Type: f32; units: dimensionless; frame: world. Read: fixed, shape [objects], 4 lanes; xyzw; residency: scene_device; requires DirectGPU warmup. Write: fixed, shape [objects], 4 lanes; xyzw; residency: scene_device; requires DirectGPU warmup. For a character-controller row, reads return the controller prim’s world orientation with the capsule-axis correction applied, as in native prim write-back. Character-controller proxies are excluded from rigid-body writes; use CHARACTER_CONTROLLER move.</p>
+<p>RIGID_BODY (default): rotation. Type: f32; units: dimensionless; frame: world. Read: fixed, shape [objects], 4 lanes; xyzw; residency: scene_device; requires DirectGPU warmup. Write: fixed, shape [objects], 4 lanes; xyzw; residency: scene_device; requires DirectGPU warmup. For a character-controller row, reads return the prim’s creation local-to-world rotation while the up axis is unchanged, with the same correction as native prim write-back. Later transform edits do not update it. Character-controller proxies are excluded from rigid-body writes; use CHARACTER_CONTROLLER move.</p>
 <p>ARTICULATION_LINK (default): link rotation. Type: f32; units: dimensionless; frame: world. Read: fixed, shape [objects], 4 lanes; xyzw; residency: scene_device; requires DirectGPU warmup.</p>
 <p>VEHICLE_WHEEL (default): composed wheel rotation, xyzw. Type: f32; units: dimensionless; frame: world. Read: fixed, shape [objects], 4 lanes; xyzw; residency: host; requires Vehicle. </p>
 </dd></dl>
@@ -9577,7 +9575,7 @@ For OVPHYSX_QUERY_TARGET_ARTICULATION, ACTIVE includes an articulation when any 
 <dt class="sig sig-object cpp" id="c.OVPHYSX_ATTR_WORLD_SCALE">
 <span class="target" id="ovphysx__attributes_8h_1a43bff22b92c1ae761c6712d558083001"></span><span class="sig-name descname"><span class="n"><span class="pre">OVPHYSX_ATTR_WORLD_SCALE</span></span></span><a class="headerlink" href="#c.OVPHYSX_ATTR_WORLD_SCALE" title="Link to this definition">#</a><br /></dt>
 <dd><p>signed world scale the body was created with (read-only). </p>
-<p>RIGID_BODY (default): signed world scale the body was created with (read-only). Type: f32; units: dimensionless; frame: world. Read: fixed, shape [objects], 3 lanes; residency: scene_device; requires DirectGPU warmup. The scale physics built the body’s collision shapes with: the parser’s signed decomposition of the body’s world transform when the body was created (a replicated clone copies its source’s). PhysX carries no scale. Composes with position and orientation (same physics frame) into the body’s world matrix, including a character controller’s: its orientation includes the capsule-axis correction and its scale keeps the controller prim’s authored axes. Constant for the body’s lifetime. A scale edit (a USD edit or an OVStage transform change) recreates a CPU-scene body, kinematic or dynamic, which stores the new scale; character controllers, DirectGPU bodies and kinematic bodies driven by time-sampled transforms do not apply the edit, so they keep simulating, and reporting, the creation scale until the prim is removed and re-added or the stage is reattached. DirectGPU serves it from a stored device copy, beside the pose. No point-instancer array form.</p>
+<p>RIGID_BODY (default): signed world scale the body was created with (read-only). Type: f32; units: dimensionless; frame: world. Read: fixed, shape [objects], 3 lanes; residency: scene_device; requires DirectGPU warmup. The scale physics built the body’s collision shapes with: the parser’s signed decomposition of the body’s world transform when the body was created (a replicated clone copies its source’s). PhysX carries no scale. Composes with position and orientation (same physics frame) into the body’s world matrix, including a character controller’s: while its up axis is unchanged, its orientation is the prim’s creation local-to-world rotation and its scale is the decomposed creation scale. Under shear, rotation and diagonal scale cannot reproduce the original matrix, and the scale decomposition can differ from USD’s. Constant for the body’s lifetime. A scale edit (a USD edit or an OVStage transform change) recreates a CPU-scene body, kinematic or dynamic, which stores the new scale; character controllers, DirectGPU bodies and kinematic bodies driven by time-sampled transforms do not apply the edit, so they keep simulating, and reporting, the creation scale until the prim is removed and re-added or the stage is reattached. DirectGPU serves it from a stored device copy, beside the pose. No point-instancer array form.</p>
 <p>ARTICULATION_LINK (default): signed world scale the body was created with (read-only). Type: f32; units: dimensionless; frame: world. Read: fixed, shape [objects], 3 lanes; residency: scene_device; requires DirectGPU warmup. The scale physics built the link’s collision shapes with: the parser’s signed decomposition of the link’s world transform when the link was created (a replicated clone copies its source’s). PhysX carries no scale. Composes with position and orientation (same physics frame) into the link’s world matrix. Constant for the link’s lifetime: articulation links do not apply a runtime scale edit, so they keep simulating, and reporting, the creation scale. DirectGPU serves it from a stored device copy, beside the pose. No point-instancer array form. </p>
 </dd></dl>
 
@@ -11816,7 +11814,7 @@ in 0.7. The rest of the 0.6 to 0.7 source break is the
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       

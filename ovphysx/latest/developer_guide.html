@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="_static/modal-table.js"></script>
-    <script src="_static/documentation_options.js?v=a85d417d"></script>
+    <script src="_static/documentation_options.js?v=cc929139"></script>
     <script src="_static/doctools.js?v=9bcbadda"></script>
     <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="_static/searchtools.js"></script>
@@ -1763,8 +1763,11 @@ before the next ovphysx call.</p></li>
 </section>
 <section id="warmup-and-determinism">
 <h2>Warmup and Determinism<a class="headerlink" href="#warmup-and-determinism" title="Link to this heading">#</a></h2>
-<p>Deprecated tensor-binding reads require a warmup step that initializes PhysX
-structures (and DirectGPU buffers in GPU mode). That binding path warms up
+<p>Deprecated tensor-binding reads require warmup to finish pending PhysX object
+construction. When every attached scene uses CPU dynamics, warmup does not
+simulate and preserves the initial state. If any scene uses GPU dynamics,
+warmup runs a minimal simulation step on all attached scenes and initializes
+DirectGPU buffers when enabled. That binding path warms up
 automatically on its first tensor operation. Session reads and writes never
 auto-warm; complete the first step before reading DirectGPU device state or
 committing a DirectGPU write. See
@@ -1842,6 +1845,8 @@ every step. Contact bindings continue to provide contact data with DirectGPU
 enabled. Leave DirectGPU off if you need CPU-scene contact events. Contact
 modification, such as surface velocity or custom contact modification callbacks,
 also requires DirectGPU to be off.</p>
+<p>The deprecated raycast, sweep, and overlap APIs also require DirectGPU to be off;
+see <a class="reference internal" href="#scene-queries">Scene Queries</a>.</p>
 <p>After creating a tensor binding, query Python <code class="docutils literal notranslate"><span class="pre">binding.native_device</span></code> or C
 <code class="docutils literal notranslate"><span class="pre">ovphysx_get_tensor_binding_native_device()</span></code> before allocating its DLPack
 buffer. The result is the binding’s actual no-staging TensorAPI placement:
@@ -1983,9 +1988,9 @@ loads its client, then bind or call OmniClient directly through
 <li><p>OmniClient credentials are <strong>process-global</strong> — configure them <strong>before</strong> ovstage
 population of the remote URL.</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">step_remote_scene</span></code> example populates the physics population description
-with RENDERING beside it, the choice for arbitrary content. The description
-alone is enough when the USD is known not to put physics under native
-scene-graph instances — refer to
+with RENDERING beside it, for point-instancer prototype geometry and renderers.
+The description alone supports native scene-graph instances subject to the
+documented limitations — refer to
 <a class="reference internal" href="ovstage_integration.html#populating-physics-the-physics-population-description"><span class="std std-ref">Populating physics</span></a>.</p></li>
 <li><p>OmniClient must be loaded before credentials are configured. Kit-hosted
 Python can import the host-provided <code class="docutils literal notranslate"><span class="pre">omni.client</span></code> module. Standalone callers
@@ -2002,6 +2007,11 @@ not part of the static ovphysx bootstrap path.</p></li>
 <code class="docutils literal notranslate"><span class="pre">include/ovphysx/ovphysx_legacy.h</span></code>. <code class="docutils literal notranslate"><span class="pre">ovphysx.h</span></code> still includes that header so
 existing <code class="docutils literal notranslate"><span class="pre">#include</span> <span class="pre">&lt;ovphysx/ovphysx.h&gt;</span></code> consumers compile. New code should
 include the legacy header explicitly.</p>
+<p><strong>DirectGPU is unsupported.</strong> These queries require CPU simulation or GPU
+dynamics with CPU readback. With DirectGPU (<code class="docutils literal notranslate"><span class="pre">/physics/suppressReadback=True</span></code>),
+GPU-updated body poses are not copied back to the CPU scene-query structures,
+so queries can return hits at stale poses after simulation or pose writes.
+Leave DirectGPU disabled if you need these queries.</p>
 <p>ovphysx provides three scene query functions covering raycast, sweep, and overlap:</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
@@ -2632,6 +2642,9 @@ only additional filter for <code class="docutils literal notranslate"><span clas
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">ovphysx</span>
 
+<span class="c1"># Startup messages are INFO; the default WARNING level hides them.</span>
+<span class="n">ovphysx</span><span class="o">.</span><span class="n">set_global_config</span><span class="p">(</span><span class="n">ovphysx</span><span class="o">.</span><span class="n">GlobalConfigKey</span><span class="o">.</span><span class="n">LOG_LEVEL</span><span class="p">,</span> <span class="n">ovphysx</span><span class="o">.</span><span class="n">LogLevel</span><span class="o">.</span><span class="n">INFO</span><span class="p">)</span>
+
 <span class="c1"># Route native messages to the &quot;ovphysx&quot; Python logger</span>
 <span class="n">ovphysx</span><span class="o">.</span><span class="n">enable_python_logging</span><span class="p">()</span>
 
@@ -2639,7 +2652,7 @@ only additional filter for <code class="docutils literal notranslate"><span clas
 <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">&quot;ovphysx&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">addHandler</span><span class="p">(</span><span class="n">logging</span><span class="o">.</span><span class="n">StreamHandler</span><span class="p">())</span>
 <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">&quot;ovphysx&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">setLevel</span><span class="p">(</span><span class="n">logging</span><span class="o">.</span><span class="n">DEBUG</span><span class="p">)</span>
 
-<span class="c1"># Instance startup and shutdown emit native messages through the bridge.</span>
+<span class="c1"># Instance startup emits native messages through the bridge.</span>
 <span class="n">physx</span> <span class="o">=</span> <span class="n">ovphysx</span><span class="o">.</span><span class="n">PhysX</span><span class="p">()</span>
 <span class="n">physx</span><span class="o">.</span><span class="n">destroy</span><span class="p">()</span>
 <span class="n">ovphysx</span><span class="o">.</span><span class="n">disable_python_logging</span><span class="p">()</span>
@@ -2965,7 +2978,7 @@ under <code class="docutils literal notranslate"><span class="pre">ovphysx_wait_
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       

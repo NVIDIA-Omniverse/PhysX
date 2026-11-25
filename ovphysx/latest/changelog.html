@@ -48,7 +48,7 @@
 
 
     <script rel="preload" src="_static/modal-table.js"></script>
-    <script src="_static/documentation_options.js?v=a85d417d"></script>
+    <script src="_static/documentation_options.js?v=cc929139"></script>
     <script src="_static/doctools.js?v=9bcbadda"></script>
     <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.17.0';
         DOCUMENTATION_OPTIONS.theme_switcher_json_url = '../versions1.json';
-        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = '0.8.1';
         DOCUMENTATION_OPTIONS.show_version_warning_banner =
             true;
         </script>
@@ -76,7 +76,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="Nov 13, 2026"/>
+    <meta name="docbuild:last-update" content="Nov 26, 2026"/>
   
     
     <script src="_static/searchtools.js"></script>
@@ -882,6 +882,136 @@
 <section id="changelog">
 <h1>Changelog<a class="headerlink" href="#changelog" title="Link to this heading">#</a></h1>
 <p>All notable changes to <code class="docutils literal notranslate"><span class="pre">ovphysx</span></code> are documented in this file.</p>
+<section id="date-2026-11-26">
+<h2>[0.8.1] - Date 2026-11-26<a class="headerlink" href="#date-2026-11-26" title="Link to this heading">#</a></h2>
+<blockquote>
+<div><p><strong>Python selection and configuration validation is stricter.</strong> An empty
+<code class="docutils literal notranslate"><span class="pre">prim_paths</span></code> list without a pattern now raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>; omit
+<code class="docutils literal notranslate"><span class="pre">prim_paths</span></code> or pass <code class="docutils literal notranslate"><span class="pre">None</span></code> to select the whole set. Configuration keys are
+validated against the appropriate configuration enum. See
+<a class="reference internal" href="#breaking-changes-in-0-8-1">Breaking Changes</a> below.</p>
+</div></blockquote>
+<section id="changed">
+<h3>Changed<a class="headerlink" href="#changed" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><strong>Wildcard tensor bindings are faster in large instanced scenes.</strong> Startup
+improves when creating several bindings or using many world prototypes with
+instanceable colliders. After structural edits, seal the changes and wait for
+<code class="docutils literal notranslate"><span class="pre">update_from_ovstage()</span></code> before creating bindings; deleted prims can still
+match until that update completes.</p></li>
+<li><p><strong>Deprecation messages explain migration paths and their limits.</strong> SDF-view,
+contact-binding, and object-type lookup warnings provide more specific
+guidance. Joint loading no longer warns about deprecated
+<code class="docutils literal notranslate"><span class="pre">physxJoint:maxJointVelocity</span></code> when no finite value was authored.</p></li>
+<li><p><strong>Packages include separate distribution and source license texts.</strong> Wheels
+include the terms for Python distributions and native binaries. Wheels and
+native SDK archives also include the source license and third-party notices.</p></li>
+</ul>
+</section>
+<section id="fixed">
+<h3>Fixed<a class="headerlink" href="#fixed" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><strong>Joint frames preserve offsets authored on Xform targets.</strong> Physics-only
+population now retains the translation and rotation of an <code class="docutils literal notranslate"><span class="pre">Xform</span></code> targeted by
+<code class="docutils literal notranslate"><span class="pre">physics:body0</span></code> or <code class="docutils literal notranslate"><span class="pre">physics:body1</span></code>, including intermediate transforms. This
+fixes misplaced articulation joint frames and the resulting body snaps with
+standalone joints.</p></li>
+<li><p><strong>CPU warmup preserves the initial simulation state.</strong> <code class="docutils literal notranslate"><span class="pre">warmup()</span></code> no longer
+advances CPU-only attachments by a tiny timestep that could launch translated
+articulations or produce invalid values. Attachments containing a GPU scene
+retain their existing warmup step. Cloning after warmup remains unsupported.</p></li>
+<li><p><strong>Repeated scene loads use a consistent physics-object creation order.</strong>
+Different OVStage prim enumeration orders no longer change the creation
+order between processes, reducing the simulation differences this caused.</p></li>
+<li><p><strong>Scene attachment no longer hangs during convex decomposition.</strong> Repeated
+cooking jobs and worker shutdown complete without losing queued work.</p></li>
+<li><p><strong>A missing or incompatible PhysX GPU library no longer causes later crashes.</strong>
+Repeated attachment and shutdown remain safe after GPU library loading
+fails; existing CPU fallback behavior is preserved.</p></li>
+<li><p><strong>DirectGPU scenes handle recreated articulations without collision shapes.</strong>
+Recreating one after simulation starts no longer causes an out-of-bounds GPU
+memory access on the next step. In a scene with no shapes, this could fail
+with CUDA error 700.</p></li>
+<li><p><strong>Simulation and shutdown release more retained memory.</strong> Ordinary steps no
+longer accumulate unused timing samples. Shutdown releases resources retained
+by runtime and scene owners, including after partial initialization fails.</p></li>
+<li><p><strong>Live joint-limit edits ignore attributes for other joint types.</strong> Stray
+limit attributes no longer overwrite the active limits of revolute,
+prismatic, spherical, or distance joints.</p></li>
+<li><p><strong>Live particle-system edits reach OVStage simulation.</strong> Enable-state, wind,
+and offset changes are no longer silently dropped. Disabled systems are
+omitted from particle output, and particle-set enable edits are retained
+while their system is disabled.</p></li>
+<li><p><strong>Trigger volumes honor live collision-enable edits.</strong> Changing
+<code class="docutils literal notranslate"><span class="pre">physics:collisionEnabled</span></code> disables or re-enables a trigger without turning
+it into an ordinary collider. Disabled triggers remain excluded from body
+mass calculations.</p></li>
+<li><p><strong>OVStage updates recover when older change records have expired.</strong>
+<code class="docutils literal notranslate"><span class="pre">update_from_ovstage()</span></code> can apply ranges that start before the retained
+history, including body deletion and recreation with a newly introduced
+attribute. If later structural edits have been sealed, retry with the newest
+sealed ordinal as the range end. Expired attribute deletions on surviving prims can
+remain undelivered even when the update succeeds; see
+<a class="reference internal" href="read_write/limitations.html"><span class="std std-doc">Known limitations</span></a>.</p></li>
+<li><p><strong>Character-controller output includes the authored world rotation.</strong> With
+an unchanged up axis, orientation, target-orientation, and write-back include
+the prim’s own and parent rotations at creation. Center-of-mass and inertia
+reads use that reported frame. Prim rotation does not tilt the simulated
+capsule; later transform edits update position only. See the <a class="reference internal" href="read_write/limitations.html"><span class="std std-doc">up-axis and
+rotation limitations</span></a>.</p></li>
+<li><p><strong>Wheel loading identifies incompatible OVStage installations.</strong> Missing or
+mismatched OVStage dependencies produce an error naming the required version
+and, for a mismatch, the installed version, with a reinstall hint.</p></li>
+<li><p><strong>Gear joint, surface deformable, and logging examples work as written.</strong>
+The corrected examples create working coupled gears and a deformable body,
+and display startup log messages.</p></li>
+<li><p><strong>Quickstarts state the setup steps and expected output.</strong> The Python and
+native guides explain installation prerequisites and how to verify a run.
+New documentation, example, and skill indexes link to complete workflows.</p></li>
+<li><p><strong>The generated population reference renders in full.</strong> Deeply nested
+predicates no longer cut off later selector and property-name sections.</p></li>
+</ul>
+</section>
+<section id="breaking-changes-in-0-8-1">
+<h3>Breaking Changes in 0.8.1<a class="headerlink" href="#breaking-changes-in-0-8-1" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><strong>An empty Python prim selection without a pattern is rejected.</strong>
+<code class="docutils literal notranslate"><span class="pre">PhysX.query()</span></code> and helpers that use it now raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for
+<code class="docutils literal notranslate"><span class="pre">prim_paths=[]</span></code> with no pattern, including <code class="docutils literal notranslate"><span class="pre">ACTIVE</span></code> queries. Skip the call
+when a filter matches nothing; omit <code class="docutils literal notranslate"><span class="pre">prim_paths</span></code> or pass <code class="docutils literal notranslate"><span class="pre">None</span></code> to request
+the whole set. An empty list supplied with a pattern still uses the pattern.</p></li>
+<li><p><strong>Invalid Python configuration keys raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</strong> Use
+<code class="docutils literal notranslate"><span class="pre">GlobalConfigKey</span></code> with <code class="docutils literal notranslate"><span class="pre">set_global_config()</span></code> and <code class="docutils literal notranslate"><span class="pre">ConfigKey</span></code> with
+<code class="docutils literal notranslate"><span class="pre">PhysX.set_config()</span></code>. Valid numeric enum values remain accepted; other values
+are rejected before they can change a different setting.</p></li>
+</ul>
+</section>
+<section id="performance">
+<h3>Performance<a class="headerlink" href="#performance" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><strong>Large instanced stages attach faster with the compiled stage cache enabled.</strong>
+Cache eligibility checks no longer cause repeated full-stage scans, including
+when the attachment cannot use a cached result. Stages using known unsupported
+physics API schemas skip the cache sooner. Scenes with many deformables and
+untyped child prims also load faster.</p></li>
+<li><p><strong>Session reads, writes, and task calls have lower per-call overhead.</strong>
+Repeated operations on an idle CPU instance do less work without changing
+the public API or ABI.</p></li>
+</ul>
+</section>
+<section id="known-limitations">
+<h3>Known limitations<a class="headerlink" href="#known-limitations" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><strong>Articulation frame edits and individual-link removal need reattachment.</strong>
+Live changes to joint frames are not applied. Detach and wait before removing
+individual links from an articulation, then edit the stage and reattach.
+Author joint frames before attachment or reattach to apply changed frames.</p></li>
+<li><p><strong>Detaching a stage does not interrupt a running attach-time mesh cook.</strong>
+Detach runs after attachment finishes, and destruction waits for an active
+attach. The collider guide now clarifies this restriction.</p></li>
+</ul>
+</section>
+</section>
 <section id="date-2026-11-11">
 <h2>[0.8.0] - Date 2026-11-11<a class="headerlink" href="#date-2026-11-11" title="Link to this heading">#</a></h2>
 <blockquote>
@@ -964,8 +1094,8 @@ separate PhysX SDK <code class="docutils literal notranslate"><span class="pre">
 tutorial</span></a>.</p></li>
 </ul>
 </section>
-<section id="changed">
-<h3>Changed<a class="headerlink" href="#changed" title="Link to this heading">#</a></h3>
+<section id="id1">
+<h3>Changed<a class="headerlink" href="#id1" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>Structural changes through native PhysX pointers are not recommended.</strong> After
 changing scene membership or shape attachments this way, ovphysx reads and
@@ -1023,8 +1153,8 @@ skill now carries the <code class="docutils literal notranslate"><span class="pr
 script that selects these skills by name or by their <code class="docutils literal notranslate"><span class="pre">skills/</span></code> directory.</p></li>
 </ul>
 </section>
-<section id="fixed">
-<h3>Fixed<a class="headerlink" href="#fixed" title="Link to this heading">#</a></h3>
+<section id="id2">
+<h3>Fixed<a class="headerlink" href="#id2" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>Companion picking and dragging work in GPU-dynamics scenes.</strong> Raycast,
 sweep, overlap, force grabs, and D6 dragging are available when GPU dynamics
@@ -1273,8 +1403,8 @@ stage attachment, access simulation data, or start/stop recording return
 callbacks. Defer execution until the callback returns.</p></li>
 </ul>
 </section>
-<section id="performance">
-<h3>Performance<a class="headerlink" href="#performance" title="Link to this heading">#</a></h3>
+<section id="id3">
+<h3>Performance<a class="headerlink" href="#id3" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>Scenes using GPU broadphase use less CPU time to process large sets of
 pairs.</strong> Overall simulation-step time may be unchanged.</p></li>
@@ -1347,12 +1477,20 @@ policy.</p></li>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#date-2026-11-11">[0.8.0] - Date 2026-11-11</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#added">Added</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#date-2026-11-26">[0.8.1] - Date 2026-11-26</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#changed">Changed</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#fixed">Fixed</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#breaking-changes">Breaking Changes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#breaking-changes-in-0-8-1">Breaking Changes in 0.8.1</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#performance">Performance</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#known-limitations">Known limitations</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#date-2026-11-11">[0.8.0] - Date 2026-11-11</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#added">Added</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id1">Changed</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">Fixed</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#breaking-changes">Breaking Changes</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id3">Performance</a></li>
 </ul>
 </li>
 </ul>
@@ -1402,7 +1540,7 @@ policy.</p></li>
 </div>
       
         <div class="footer-item"><p class="last-updated">
-  Last updated on Nov 13, 2026.
+  Last updated on Nov 26, 2026.
   <br/>
 </p></div>
       
