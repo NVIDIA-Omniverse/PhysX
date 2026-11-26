@@ -161,7 +161,8 @@ inline bool attach_usd_with_ovstage(
     ovphysx_instance_handle_t handle,
     const char* usd_path,
     uint64_t ordinal = 1,
-    const char* stage_name = "ovphysx-test-stage")
+    const char* stage_name = "ovphysx-test-stage",
+    bool from_string = false)
 {
     if (handle == 0 || !usd_path)
     {
@@ -188,16 +189,13 @@ inline bool attach_usd_with_ovstage(
     path.ptr = usd_path;
     path.length = std::strlen(usd_path);
 
-    ovstage_population_enqueue_result_t enqueue = ovphysx_sample_open_usd_from_file(
-        stage,
-        path,
-        ordinal,
-        0.0,
-        /*with_rendering=*/true);
+    ovstage_population_enqueue_result_t enqueue = from_string
+        ? ovphysx_sample_open_usd_from_string(stage, path, ordinal, 0.0, /*with_rendering=*/true)
+        : ovphysx_sample_open_usd_from_file(stage, path, ordinal, 0.0, /*with_rendering=*/true);
     if (enqueue.status != OVSTAGE_OK)
     {
         ovx_string_t err = ovstage_population_get_last_error();
-        std::cerr << "ovstage_population_open_usd_from_file_with_desc failed: "
+        std::cerr << "ovstage population enqueue failed: "
                   << static_cast<int>(enqueue.status) << " " << ovx_to_string(err) << std::endl;
         ovstage_destroy_instance(stage);
         return false;

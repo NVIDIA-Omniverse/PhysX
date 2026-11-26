@@ -16,6 +16,9 @@
 // @implements REQ-SDK-LIFECYCLE-002
 // @covers AC-1 AC-2 AC-4
 
+// @implements REQ-SDK-LIFECYCLE-003
+// @covers AC-1
+
 /**
  * @implements REQ-COOK-LIFETIME-001
  * @covers AC-1 AC-3
@@ -447,9 +450,8 @@ void OmniPhysX::onShutdown()
 {
     mWasStarted = false;
     unsubscribeFromSettingsChangeEvents();
-    // This object is not destroyed by shutdown (only unregistered as the instance below), so
-    // ~PhysXSetup() never releases these. carb.settings would keep dispatching to the retired setup
-    // after a restart, or into unloaded code once the hosting module is gone (OMPE-112612).
+    // Unsubscribe before releasing scene resources so settings changes cannot reach a retiring
+    // setup (OMPE-112612).
     mPhysXSetup.unsubscribeFromSettingsChangeEvents();
     while (!UsdLoad::getUsdLoad()->getAttachedStages().empty())
     {

@@ -97,7 +97,11 @@ public:
     // Read every changed column in the ordinal interval [ord0, ord1] and deliver
     // each as a ChangeBatch to the matching registrations, then fire the
     // group-complete callback once. Returns false if the range could not be read
-    // (e.g. start precedes the oldest preserved ordinal -> caller must re-attach).
+    // (a read failed or the oldest preserved ordinal is unknown -> caller must re-attach).
+    // A range that starts below the oldest preserved ordinal is drained like any other, plus
+    // a sweep of the known prims for removals whose record is gone; while a structural seal
+    // lies past ord1 it is held instead, and a range that reaches that seal applies it
+    // (REQ-PARSE-FEED-003 AC-19).
     // This is the ovstage realization of IChangeFeed::drainRange; the engine entry
     // IPhysxSimulation::updateFromOvStage forwards the producer's [ord0, ord1].
     bool drainRange(uint64_t ord0, uint64_t ord1) override;
@@ -330,6 +334,17 @@ private:
     // Remove proven-dead known prims after the delete batch is accepted. Release their
     // transform-ancestor references without visiting unrelated surviving physics paths.
     bool applyIncrementalRemoval(const std::unordered_set<std::string>& deletedPaths);
+    // For a range that starts below the retained-history frontier: remove the known prims that
+    // have no structural row as of ord1 and no usd-path row, i.e. whose delete record ovstage
+    // may have discarded. Adds nothing: creations still show in the ranged reads. False when a
+    // read fails, as it does when a known prim's structural column changed after ord1.
+    bool sweepDiscardedRemovals(uint64_t ord1);
+    // Collect the paths with a live row of any of `attrs` in a snapshot at `endOrdinal`.
+    bool readLiveRowPaths(const PathListHandle& handle,
+                          const ovx_token_t* attrs,
+                          size_t attrCount,
+                          ovstage_ordinal_t endOrdinal,
+                          std::unordered_set<std::string>& live);
     // Patch the source's schema / type / hierarchy / existence memos from mStructuralRows (drops
     // the schema caches when a row cannot be applied exactly). Every path that reads the range's
     // structural rows and keeps the caches goes through it, physics family growth or not.
@@ -382,14 +397,21 @@ private:
                                                  std::unordered_set<std::string>& physicsPaths,
                                                  std::unordered_set<std::string>& transformPaths,
                                                  const std::unordered_set<std::string>* oldPhysicsPaths);
+    // The attribute's write floor; false when it cannot be read.
+    bool attributeWriteFloor(ovx_token_t attr, ovstage_ordinal_t& floor) const;
     bool hasAttributeFloorAtOrAfter(ovx_token_t attr, uint64_t ordinal) const;
-    // True iff `ord0` is at or above ovstage's retained-history frontier
-    // (get_oldest_preserved_ordinal). Change membership is only exact at/above that
-    // frontier; older history may be coalesced or discarded. Fails closed (false) when
-    // the frontier cannot be determined.
-    bool rangeWithinRetainedHistory(uint64_t ord0) const;
+    // ovstage's retained-history frontier (get_oldest_preserved_ordinal). Change membership
+    // is only exact at/above that frontier; older history may be coalesced or discarded.
+    // False when the frontier cannot be determined.
+    bool retainedHistoryFrontier(ovstage_ordinal_t& oldest) const;
     bool structuralAttributesChanged(uint64_t ordinal);
-    bool reconcileStructuralChanges(uint64_t ord0, uint64_t ord1);
+    // True when a structural column's write floor is above `ordinal`, or cannot be read.
+    bool structuralAttributesSealedAfter(uint64_t ordinal);
+    // `belowFrontier`: the range starts below the retained-history frontier, so after the
+    // ranged reconcile the known prims are swept for removals (sweepDiscardedRemovals) unless
+    // that reconcile rescanned them.
+    bool reconcileStructuralChanges(uint64_t ord0, uint64_t ord1, bool belowFrontier);
+    bool reconcileRangedStructuralChanges(uint64_t ord0, uint64_t ord1);
     // `outExactPatch`: the source's schema / type / existence memos were patched exactly from the
     // known rows and tombstones (else they were dropped). `outPureRemoval` requires that all
     // known structural groups were tombstones and every affected prim was proved no longer live.
@@ -496,6 +518,8 @@ private:
     // them, and no rescan in between may keep its exact patch.
     uint64_t                  mLastDrainedOrd1 = 0;
     bool                      mRangeGapSinceDrop = false;
+    // rescanKnownPaths ran in the structural reconcile of the current drain.
+    bool                      mRescannedInDrain = false;
     OnGroupCompleteFn         mGroupComplete;
     bool                      mEnabled = true;
     // Consumer residency for value delivery: -1 host, >=0 a CUDA device ordinal.

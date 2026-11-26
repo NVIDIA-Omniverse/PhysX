@@ -92,6 +92,9 @@ prim.GetAttribute("omniphysics:mass").Set(0.5)
 prim.ApplyAPI("OmniPhysicsSurfaceDeformableSimAPI")
 prim.GetAttribute("omniphysics:restShapePoints").Set(tri_mesh.GetPointsAttr().Get())
 # omniphysics:restTriVtxIndices takes Vec3i triangle indices matching the sim mesh.
+indices = tri_mesh.GetFaceVertexIndicesAttr().Get()
+prim.GetAttribute("omniphysics:restTriVtxIndices").Set(
+    Vt.Vec3iArray([tuple(indices[i:i + 3]) for i in range(0, len(indices), 3)]))
 
 UsdPhysics.CollisionAPI.Apply(prim)
 

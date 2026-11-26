@@ -18,7 +18,7 @@ receipt itself — `OVPHYSX_API_INVALID_ARGUMENT`, no op index, no query — so 
 into the task would fail it. Its NULL-`prim_paths`-with-a-count case carries a valid
 pattern, which must not be used as a silent fallback. The Python cases live in
 `tests/python_tests/test_output_read.py` (subset, precedence, empty-match, the
-`scope=ACTIVE` rejection, write) and its CPU mirror `cpu_tests/test_output_read_cpu.py`,
+`scope=ACTIVE` and empty-list rejections, write) and its CPU mirror `cpu_tests/test_output_read_cpu.py`,
 including byte-identical parity against a deprecated tensor binding over the same
 selection. The selected kinematic update of AC-5 is covered on CPU by the
 `SelectedKinematicUpdateCpuTest` cases in `tests/c_unittests/test_articulation_kinematic_isolation.cpp`
@@ -65,11 +65,13 @@ articulation binding does (REQ-CAPI-SELECT-001 AC-1..AC-7).
 - Call it with a selection that matches nothing.
 - From Python, call `read_sync` / `write_sync` with `prim_paths=` and with `pattern=`, and
   with neither; call them with a selection and `scope=ACTIVE`, and `read_sync` with
-  `scope=ACTIVE, prim_paths=[]` (no pattern).
+  `scope=ACTIVE` and no selection. Call `query`, `read_sync` and `write_sync` with
+  `prim_paths=[]` and no pattern, `read_sync` also with `scope=ACTIVE`, and `read_sync`
+  with `prim_paths=[]` beside a pattern.
 - Over two articulations with every joint position written, call
   `update_articulations_kinematic` with a selection naming one articulation (by its root, a
   link or a joint), naming both, with none, and with a selection and `scope=ACTIVE`, on CPU
-  and on DirectGPU.
+  and on DirectGPU; on CPU, also with `prim_paths=[]` and no pattern.
 - Over two two-link articulations (one rooted on a transform above its links with a fixed
   base, one rooted on its root link and floating) and a standalone box, select articulations
   with patterns naming roots, links, joints, the fixed-base anchor joint and globs over them,
@@ -100,9 +102,11 @@ articulation binding does (REQ-CAPI-SELECT-001 AC-1..AC-7).
   to `ovphysx_query_selection`,
   honor `prim_paths`-wins, and reject empty/oversized selections; passing neither is the
   whole-set query. A selection with `scope=ACTIVE` raises `ValueError` for read and
-  write, while `scope=ACTIVE, prim_paths=[]` is not a selection and opens the whole-set
-  ACTIVE query. `update_articulations_kinematic` takes the same kwargs and raises the same
-  `ValueError` for a selection with `scope=ACTIVE` (AC-6).
+  write; with no selection, `scope=ACTIVE` opens the whole-set ACTIVE query.
+  `prim_paths=[]` with no pattern raises `ValueError` from `query`, `read_sync` and
+  `write_sync`, also with `scope=ACTIVE`, while beside a pattern it reads the pattern's rows.
+  `update_articulations_kinematic` takes the same kwargs and raises the same `ValueError`
+  for a selection with `scope=ACTIVE` and for `prim_paths=[]` with no pattern (AC-6).
 - Every articulation selection selects the same articulations as the binding, and each
   one-path list naming a link or joint selects exactly its articulation. A link query
   selects only the named links, and nothing for an articulation root or a joint; a joint

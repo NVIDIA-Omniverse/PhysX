@@ -265,8 +265,9 @@ private:
     void takeOwnedViews(std::vector<ISimulationView*>& out);
 
     // True when `entry` still describes `scene` as it is now. Cheap: PxScene's counts are O(1)
-    // accessors and the per-articulation loop only runs when articulations are present.
-    static bool sceneCacheEntryValid(const SceneCacheEntry& entry, ::physx::PxScene* scene);
+    // accessors and the per-articulation loop only runs when articulations are present. gpuPipeline is
+    // the scene's eENABLE_DIRECT_GPU_API flag, which the caller has already read.
+    static bool sceneCacheEntryValid(const SceneCacheEntry& entry, ::physx::PxScene* scene, bool gpuPipeline);
 
     // Recompute the topology GpuSimulationData::init() sizes its buffers from.
     static void sceneTopology(::physx::PxScene* scene, SceneTopology& t);
@@ -292,9 +293,11 @@ private:
     // The scene's cache entry, validated and rebuilt if stale. Caller must hold mStageDataMutex,
     // and must release anything appended to `pendingRelease` only after dropping it. Returns null
     // if the simulation data could not be built. Separate from view construction so the read path
-    // can reach a validated entry without creating a view it does not need.
+    // can reach a validated entry without creating a view it does not need. useGpuPipeline is the
+    // scene's eENABLE_DIRECT_GPU_API flag, which every caller reads first to pick its view type.
     SceneCacheEntry* ensureSceneCacheEntryLocked(::physx::PxScene* scene,
-                                                 std::vector<ISimulationView*>& pendingRelease);
+                                                 std::vector<ISimulationView*>& pendingRelease,
+                                                 bool useGpuPipeline);
 
 
     omni::physx::SubscriptionId mObjectChangeSubscriptionId = omni::physx::kInvalidSubscriptionId;

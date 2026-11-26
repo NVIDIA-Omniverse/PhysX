@@ -37,6 +37,7 @@
 #include <omni/physx/IOvxPhysicsRead.h> // kOvxActive
 
 #include "OmniPhysX.h"
+#include "RuntimeExecution.h"
 #include "internal/InternalPhysXDatabase.h"
 #include "internal/InternalActor.h"
 #include "internal/InternalScene.h"
@@ -211,6 +212,15 @@ bool getSourceContext(uint64_t attachHandle, const char* who, SourceContext& out
 {
     out = SourceContext{};
     out.stage = UsdLoad::getUsdLoad()->getAttachedStageByHandle(attachHandle);
+    return validateSourceContext(who, out);
+}
+
+bool getSourceContext(const RuntimeExecutionScope& held, uint64_t attachHandle, const char* who, SourceContext& out)
+{
+    if (!held.holdsPublished(attachHandle))
+        return getSourceContext(attachHandle, who, out);
+    out = SourceContext{};
+    out.stage = held.owner();
     return validateSourceContext(who, out);
 }
 

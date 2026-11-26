@@ -228,8 +228,8 @@ struct IPhysxSimulation
 
     /// Sets simulation callbacks for omni.physx
     ///
-    /// /note Simulation callbacks are reset each attach/detachStage call, it is expected
-    /// to set a simulation callbacks after attachStage is called, any call before will get ignored
+    /// The callback belongs to the selected attachment. Set it after attaching; retiring
+    /// that attachment discards it. Other attachments retain their own callbacks.
     ///
     /// \param[in] callback ISimulationCallback structure with callback functions
     /// \param[in] attachHandle Exact live attachment handle; active-attachment sentinels are not accepted.
@@ -675,7 +675,8 @@ struct IPhysxSimulation
         const ::physx::PxOmniPvdFilterDesc* capture, AttachHandle selectionOwner);
 
     /// Buffer one complete receiver request or a terminal transport error.
-    /// Nonblocking; takes only the native writer lock and no owner admission.
+    /// The transport poll is bounded and nonblocking; concurrent callers serialize on
+    /// the native writer lock. Does not take owner admission.
     bool(CARB_ABI* hasPendingOmniPvdCaptureRequest)(AttachHandle attach);
 
     /// Apply buffered work after the frontend drains all owners and excludes

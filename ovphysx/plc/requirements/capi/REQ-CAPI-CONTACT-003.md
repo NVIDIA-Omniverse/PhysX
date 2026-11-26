@@ -54,6 +54,15 @@ old entry points as deprecated aliases.
   deprecated, and their API documentation states the same status. The Python
   factory emits one caller-attributed `DeprecationWarning` and returns a
   usable binding. Deprecation preserves read results and alias warnings.
+  The compiler messages on the contact-binding functions other than the four
+  aliases and `ovphysx_contact_binding_get_filter_paths`, and the factory
+  `DeprecationWarning`, name the session contact read
+  (`ovphysx_query` or `ovphysx_query_contacts` and `ovphysx_read` on
+  `OVPHYSX_QUERY_TARGET_CONTACT_SENSOR`; Python `PhysX.query` and `PhysX.read` on
+  `CONTACT_SENSOR`) and keep the `ovphysx contact bindings are deprecated` prefix.
+  `ovphysx_contact_binding_get_filter_paths` keeps that prefix and names the same
+  session read for contact data, and states that resolved filter-path lookup has
+  no direct successor. The four alias messages keep naming their component reads (AC-2).
 
 ## Test References
 

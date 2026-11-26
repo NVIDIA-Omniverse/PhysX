@@ -210,6 +210,8 @@ struct OutputHandleTable
 {
     mutable std::shared_mutex mutex;
     std::unordered_map<uint64_t, OutputRecord> records;
+    // One erased node kept for the next entry, so a handle cycle per step does not allocate.
+    std::unordered_map<uint64_t, OutputRecord>::node_type spare;
 };
 } // namespace ovphysx
 
@@ -748,8 +750,9 @@ inline ovphysx_result_t set_runtime_error(const char* context, const char* detai
 }
 
 inline ovphysx_result_t success() noexcept {
-    tls_error().last_error.clear();
-    tls_error().fallback_error = {};
+    ThreadLocalError& error = tls_error();
+    error.last_error.clear();
+    error.fallback_error = {};
     return {OVPHYSX_API_SUCCESS};
 }
 

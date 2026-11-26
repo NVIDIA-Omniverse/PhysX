@@ -2165,17 +2165,17 @@ extern "C" {
     /**
      * Explicitly run the warmup step (optional, synchronous).
      *
-     * On first use, a real simulation step with a minimal timestep (~1ns) is run to
-     * initialize PhysX structures and disable per-step Fabric sync overhead. This is
-     * done automatically by legacy tensor-binding reads (auto-warmup). Session
-     * reads through ovphysx_read() do not auto-warm; call this explicitly to control
-     * when the latency occurs.
+     * On first use, finishes pending PhysX object construction. If every attached
+     * scene uses CPU dynamics, no simulation step is run. Otherwise, a real
+     * simulation step with a minimal timestep (~1ns) initializes GPU structures,
+     * including DirectGPU buffers when enabled. Legacy tensor-binding reads do
+     * this automatically (auto-warmup). Session reads through ovphysx_read() do not
+     * auto-warm; call this explicitly to control when the latency occurs.
      *
-     * Works in both CPU and GPU mode. In GPU mode, this also populates DirectGPU buffers.
-     *
-     * IMPORTANT: The warmup advances simulation state (positions may change
-     * infinitesimally). It is NOT a "dry run". For deterministic initial conditions,
-     * call this before reading initial tensor state.
+     * IMPORTANT: When any attached scene uses GPU dynamics, warmup advances all
+     * attached scenes. It is not a "dry run". Call this before reading initial
+     * tensor state to control when that step occurs. CPU-only attachments preserve
+     * their initial simulation state.
      *
      * This function is idempotent. Calling it multiple times has no effect after
      * the first successful call (per stage). Warmup state resets when the stage
@@ -2188,8 +2188,8 @@ extern "C" {
      * @post Warmup completed for the active stage.
      *
      * @par Side Effects
-     * Advances simulation by a minimal timestep on first call. Disables per-step
-     * Fabric sync (enabling direct TensorAPI mode).
+     * If any attached scene uses GPU dynamics, advances simulation by a minimal
+     * timestep on first call.
      *
      * @par Errors
      * - OVPHYSX_API_ERROR for internal failures

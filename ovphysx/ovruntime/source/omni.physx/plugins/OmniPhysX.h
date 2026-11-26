@@ -4,6 +4,9 @@
 // @implements REQ-EVENT-QUEUE-001
 // @covers AC-4
 
+// @implements REQ-SIM-PROFILER-002
+// @covers AC-1
+
 #pragma once
 #include <carb/tasking/TaskingUtils.h>
 #include "AttachmentEvents.h"
@@ -500,7 +503,7 @@ private:
 
     // profiling
     std::atomic<bool> mEnablePVDProfile{ false };
-    std::atomic<bool> mEnableProfile{ true }; // do own top level profiling for now
+    std::atomic<bool> mEnableProfile{ false }; // Collect only when a profiling consumer opts in.
     ProfileStatsVector mProfileStats;
     CrossThreadProfileMap mCrossProfileStats;
     ProfileEventMap mProfileStatsSubscriptions;

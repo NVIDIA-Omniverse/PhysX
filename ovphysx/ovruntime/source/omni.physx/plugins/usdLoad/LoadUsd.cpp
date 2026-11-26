@@ -230,6 +230,7 @@ uint64_t UsdLoad::loadAttachedStage(std::unique_ptr<AttachedStage> attachedStage
     attachedStage->setSimulationRunning(true);
     {
         std::lock_guard<carb::tasking::MutexWrapper> lock(mRegistryMutex);
+        attachedStage->published.store(true);
         mAttachedStages.emplace(handle, std::move(attachedStage));
     }
     return handle;
@@ -424,6 +425,8 @@ bool UsdLoad::retireAttachment(AttachHandle attach)
     {
         std::lock_guard<carb::tasking::MutexWrapper> lock(mRegistryMutex);
         retiring = mAttachedStages.extract(attach);
+        if (!retiring.empty())
+            retiring.mapped()->published.store(false);
     }
     if (retiring.empty())
         return false;
@@ -461,6 +464,7 @@ void UsdLoad::detach(uint64_t stageId)
         const AttachHandle retiredHandle = fit->first;
         {
             std::lock_guard<carb::tasking::MutexWrapper> lock(mRegistryMutex);
+            fit->second->published.store(false);
             mAttachedStages.erase(retiredHandle);
         }
         retireRuntimeExecution(retiredHandle);

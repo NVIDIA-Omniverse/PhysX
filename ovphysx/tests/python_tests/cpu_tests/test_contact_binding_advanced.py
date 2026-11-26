@@ -486,6 +486,11 @@ def test_contact_binding_factory_deprecation(physx_sdk):
                         if issubclass(warning.category, DeprecationWarning)
                         and "contact bindings are deprecated" in str(warning.message)]
         assert len(deprecations) == 1
+        assert str(deprecations[0].message).startswith("ovphysx contact bindings are deprecated")
+        assert "PhysX.query" in str(deprecations[0].message)
+        assert "PhysX.read" in str(deprecations[0].message)
+        assert "contacts=" in str(deprecations[0].message)
+        assert "CONTACT_SENSOR" in str(deprecations[0].message)
         assert Path(deprecations[0].filename).resolve() == Path(__file__).resolve()
         assert binding.sensor_count > 0
         output = np.zeros((binding.sensor_count, 3), dtype=np.float32)
@@ -517,7 +522,10 @@ def test_contact_component_deprecation_annotations():
                    and isinstance(decorator.func, ast.Name)
                    and decorator.func.id == "deprecated"]
         assert len(markers) == 1, node.name
-        assert "contact-binding API is deprecated" in markers[0].args[0].value, node.name
+        text = markers[0].args[0].value
+        assert "contact bindings are deprecated" in text, node.name
+        assert all(name in text for name in ("PhysX.query", "PhysX.read", "contacts=", "CONTACT_SENSOR")), node.name
     for obj in (api.ContactBinding, api.PhysX.create_contact_binding,
                 *(getattr(api.ContactBinding, method) for method in methods)):
         assert ".. deprecated:: 0.6.0" in obj.__doc__, obj.__name__
+        assert all(name in obj.__doc__ for name in ("PhysX.query", "PhysX.read", "contacts=", "CONTACT_SENSOR")), obj.__name__

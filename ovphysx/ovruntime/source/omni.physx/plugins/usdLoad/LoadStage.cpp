@@ -48,7 +48,7 @@
 
 /**
  * @implements REQ-PARSE-CONSUMER-001
- * @covers AC-9 AC-16 AC-17 AC-18 AC-19 AC-20 AC-21 AC-22 AC-23 AC-24
+ * @covers AC-9 AC-16 AC-17 AC-18 AC-19 AC-20 AC-21 AC-22 AC-23 AC-24 AC-25
  *
  * @implements REQ-PARSE-FEED-003
  * @covers AC-12
@@ -100,6 +100,7 @@
 #include <omni/physics/parse/PreparedScene.h>
 #include <omni/physics/parse/ScanBackend.h> // pxr-free scanStage(AttachTarget, ...) sibling
 #include <omni/physics/parse/ScannedStage.h>
+#include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
 #include "Vehicle.h"
@@ -242,20 +243,20 @@ void createJoint(AttachedStage& attachedStage, omni::physics::parse::ObjectKey p
     }
 }
 
-void createBodies(AttachedStage& attachedStage, BodyMap& bodyMap, BodyVector& additonalBodies)
+void createBodies(AttachedStage& attachedStage, BodyMap& bodyMap, BodyOrder& bodyOrder, BodyVector& additonalBodies)
 {
-    // create rigid bodies
-    BodyMap::const_iterator it = bodyMap.begin();
-    while (it != bodyMap.end())
+    // create rigid bodies, the last added first
+    for (size_t i = bodyOrder.size(); i--;)
     {
-        PhysxRigidBodyDesc* bodyDesc = it->second.desc;
+        const BodyMap::value_type* entry = bodyOrder[i];
+        PhysxRigidBodyDesc* bodyDesc = entry->second.desc;
         if (bodyDesc)
         {
 
             // we dont send articulation links, they already have been created
             if (bodyDesc->type == eDynamicBody || bodyDesc->type == eStaticBody)
             {
-                const omni::physics::parse::ObjectKey bodyKey = it->first;
+                const omni::physics::parse::ObjectKey bodyKey = entry->first;
                 const ObjectId id = attachedStage.getPhysXPhysicsInterface()->createObject(attachedStage, bodyKey, *bodyDesc);
                 // If PhysXUsdPhysicsInterface::setForceParseOnlySingleScene is used it may return kInvalidObjectId
                 if (id != kInvalidObjectId)
@@ -271,10 +272,9 @@ void createBodies(AttachedStage& attachedStage, BodyMap& bodyMap, BodyVector& ad
 
             }
         }
-
-        it++;
     }
 
+    bodyOrder.clear();
     bodyMap.clear();
 
     // Additional bodies
@@ -467,6 +467,16 @@ bool isJointBodyTransformEqual(const ::physx::PxMat44d& body0World, bool body0Va
     return true;
 }
 
+// Orders prim keys by path. A container hashed by ObjectKey iterates by the numbers its keys
+// carry, and under ovstage those differ from process to process, so nothing is created in the
+// order of such a container (REQ-PARSE-CONSUMER-001 AC-25).
+static void sortKeysByPath(const AttachedStage& attachedStage, std::vector<omni::physics::parse::ObjectKey>& keys)
+{
+    std::sort(keys.begin(), keys.end(),
+              [&](omni::physics::parse::ObjectKey a, omni::physics::parse::ObjectKey b)
+              { return attachedStage.textViewFor(a) < attachedStage.textViewFor(b); });
+}
+
 void refreshAutoDeformableAttachments(AttachedStage& attachedStage,
     DeformableAttachmentVector& attachments, DeformableCollisionFilterVector& collisionFilters)
 {
@@ -549,7 +559,10 @@ void generateAutoDeformableAttachmentLayouts(AttachedStage& attachedStage,
     for (const auto& filter : collisionFilters)
         ++authoredParents[src->canonicalKey(src->getParent(filter.path))];
 
-    for (const omni::physics::parse::ObjectKey autoAttachmentKey : autoAttachmentKeys)
+    // By path: the children generated here are created in the order they are appended.
+    std::vector<omni::physics::parse::ObjectKey> parents(autoAttachmentKeys.begin(), autoAttachmentKeys.end());
+    sortKeysByPath(attachedStage, parents);
+    for (const omni::physics::parse::ObjectKey autoAttachmentKey : parents)
     {
         auto authored = authoredParents.find(src->canonicalKey(autoAttachmentKey));
         if (authored != authoredParents.end())
@@ -761,12 +774,17 @@ void createFilteredPairs(AttachedStage& attachedStage, const CollisionPairVector
         }
     }
 
-    for (auto& blockDesc : blockDescMap)
+    std::vector<omni::physics::parse::ObjectKey> keys;
+    keys.reserve(blockDescMap.size());
+    for (const auto& blockDesc : blockDescMap)
+        keys.push_back(blockDesc.first);
+    sortKeysByPath(attachedStage, keys);
+    for (const omni::physics::parse::ObjectKey key : keys)
     {
-        const ObjectId retId = attachedStage.getPhysXPhysicsInterface()->createObject(attachedStage, blockDesc.first, blockDesc.second);
+        const ObjectId retId = attachedStage.getPhysXPhysicsInterface()->createObject(attachedStage, key, blockDescMap[key]);
         if (retId != kInvalidObjectId)
         {
-            objectDb.findOrCreateEntry(blockDesc.first, eFilteredPair, retId);
+            objectDb.findOrCreateEntry(key, eFilteredPair, retId);
         }
     }
 }
@@ -1953,7 +1971,10 @@ public:
             // gates the per-instance shape-pose update on eRigidBodyAPI).
             mAttachedStage.getObjectDatabase()->addSchemaAPI(path, SchemaAPIFlag::eRigidBodyAPI);
 
-            BodyDescAndColliders& bdDesc = mBodyMap[path];
+            const auto added = mBodyMap.try_emplace(path);
+            if (added.second)
+                mBodyOrder.push_back(&*added.first);
+            BodyDescAndColliders& bdDesc = added.first->second;
             bdDesc.desc = desc;
             // Translate sourceCollisions ObjectKeys → the attachedStage-space
             // KeySet for downstream body / collider lookups.
@@ -2461,7 +2482,7 @@ public:
                     mFilteredPairs.push_back(std::make_pair(desc->articulationPrim, fpKey));
             }
 
-            mArticulationMap[desc->articulationPrim].push_back(desc);
+            mArticulations.push_back(desc);
         }
 
         // ----- Joints ---------------------------------------------
@@ -3872,10 +3893,11 @@ public:
                 {
                     generatedBodies.push_back(omni::physics::parse::adoptDesc(
                         iceDescriptorAllocator(), static_cast<StaticPhysxRigidBodyDesc*>(bodyDesc)));
-                    if (mBodyMap.find(shapeDesc.path) == mBodyMap.end())
+                    const auto added = mBodyMap.try_emplace(shapeDesc.path);
+                    if (added.second)
                     {
-                        BodyDescAndColliders& bdCol = mBodyMap[shapeDesc.path];
-                        bdCol.desc = bodyDesc;
+                        added.first->second.desc = bodyDesc;
+                        mBodyOrder.push_back(&*added.first);
                     }
                     else
                     {
@@ -3907,7 +3929,7 @@ public:
             // Group transform-sanitation changes into one write batch (a USD backend's
             // SdfChangeBlock); no-op without a write sink.
             DataWriteScope writeScope(mAttachedStage.getDataWrite());
-            createArticulationLinks(mAttachedStage, mBodyMap, mJointVector, mArticulationMap, mJointPathIndexMap);
+            createArticulationLinks(mAttachedStage, mBodyMap, mJointVector, mArticulations, mJointPathIndexMap);
         }
 
         // create tendons (depends on prior articulation creation)
@@ -3921,10 +3943,10 @@ public:
             CARB_PROFILE_ZONE(0, "OmniPhysX:createBodies");
             // See the createArticulationLinks block above.
             DataWriteScope writeScope(mAttachedStage.getDataWrite());
-            createBodies(mAttachedStage, mBodyMap, mAdditionalBodyVector);
+            createBodies(mAttachedStage, mBodyMap, mBodyOrder, mAdditionalBodyVector);
             scanned.bodies.clear();
             generatedBodies.clear();
-            mArticulationMap.clear();
+            mArticulations.clear();
             scanned.articulations.clear();
         }
 
@@ -3960,6 +3982,12 @@ public:
         // create forces
         {
             CARB_PROFILE_ZONE(0, "OmniPhysX:createForces");
+            // By path: the descs are in the order the source enumerated their prims, which
+            // under ovstage differs from process to process (REQ-PARSE-CONSUMER-001 AC-25).
+            if (mPhysxForceDescs.size() > 1)
+                std::stable_sort(mPhysxForceDescs.begin(), mPhysxForceDescs.end(),
+                                 [this](const auto& a, const auto& b)
+                                 { return mAttachedStage.textViewFor(a.first) < mAttachedStage.textViewFor(b.first); });
             for (const std::pair<omni::physics::parse::ObjectKey, PhysxForceDesc*>& pair : mPhysxForceDescs)
             {
                 finalizePhysxForce(mAttachedStage, pair.first, *pair.second);
@@ -3991,6 +4019,9 @@ public:
         {
             CARB_PROFILE_ZONE(0, "OmniPhysX:particles");
             KeySet jointInstancerKeys;
+            // The same keys in candidate order, which is scan order. The set iterates by the
+            // numbers its keys carry (REQ-PARSE-CONSUMER-001 AC-25).
+            std::vector<omni::physics::parse::ObjectKey> jointInstancerOrder;
 
             // Dispatch only the scan-discovered candidates (no per-render-prim type probes).
             const omni::physics::parse::IPhysicsSource* src = mAttachedStage.getSource();
@@ -4126,7 +4157,8 @@ public:
                 {
                     if (!src->isInstance(primObjKey) && !src->isInstanceProxy(primObjKey))
                     {
-                        jointInstancerKeys.insert(primObjKey);
+                        if (jointInstancerKeys.insert(primObjKey).second)
+                            jointInstancerOrder.push_back(primObjKey);
                     }
                 }
             }
@@ -4160,9 +4192,10 @@ public:
                 }
             }
 
-            for (const omni::physics::parse::ObjectKey jointInstancerKey : jointInstancerKeys)
+            // Last listed first, as bodies and articulations are created.
+            for (auto instancer = jointInstancerOrder.rbegin(); instancer != jointInstancerOrder.rend(); ++instancer)
             {
-                parseJointInstancer(mAttachedStage, jointInstancerKey);
+                parseJointInstancer(mAttachedStage, *instancer);
             }
 
             createParticleSystemsAndObjects(mAttachedStage, particleSysDescs, particleDescs, mFilteredPairs);
@@ -4280,8 +4313,9 @@ private:
     MaterialsVector mMaterials;
     DeformableMaterialsVector mDeformableMaterials;
     ShapeDescsVector mShapes;
-    ArticulationMap mArticulationMap;
+    ArticulationVector mArticulations;
     BodyMap mBodyMap;
+    BodyOrder mBodyOrder;
     BodyVector mAdditionalBodyVector;
     JointVector mJointVector;
     JointPathIndexMap mJointPathIndexMap;

@@ -25,13 +25,34 @@ missing (documented; no non-AVX fallback). GPU features require CUDA and an
 NVIDIA GPU. All code should support all platforms, use as few
 platform-specific sections as possible.
 
+## Start here
+
+Read these first, in order:
+
+1. [README.md](README.md): supported platforms, installation and first runtime check.
+2. [docs/README.md](docs/README.md): concepts, language references and troubleshooting.
+3. [examples/README.md](examples/README.md): choose a task and its complete sample.
+
+For a task playbook, then use [skills/README.md](skills/README.md). Canonical
+playbooks live under `skills/<name>/SKILL.md`; keep their references available.
+
+## OVStage boundary
+
+OVStage owns the caller's Stage, USD population, ordinals and change ranges.
+OVPhysX attaches that Stage, parses physics, advances simulation and exposes
+simulation reads and writes. The application installs and registers the
+external schema providers before population, seals edits and drains their
+ranges into OVPhysX. OVPhysX does not replace OVStage or supply the application's
+USD authoring runtime. See [OVStage integration](docs/ovstage_integration.md)
+and the [OVStage repository](https://github.com/NVIDIA-Omniverse/ovstage).
+
 ## Where to read next
 
 | Job | File |
 |---|---|
 | Build, validate_all, glibc skip, Windows recipe, `build.sh` flags, OVStage and PhysX schema pins, wheel bumps, source switching | [`scripts/README.md`](scripts/README.md) |
 | C++ / doc style | [`docs/coding_style.md`](docs/coding_style.md) |
-| Product skill playbooks | [`SKILLS.md`](SKILLS.md) |
+| Product skill playbooks | [Complete catalog](skills/README.md) |
 
 
 ## Build and test
@@ -92,6 +113,21 @@ unless you are debugging that failed stage. Details live in
 [`scripts/README.md`](scripts/README.md).
 
 
+## Runtime verification
+
+Use the [Python](README.md#python) or [native C](README.md#c-sdk) quickstart with
+its stated package, schema, compiler and platform prerequisites. These commands
+run from an empty Python working directory or the extracted native SDK root,
+respectively, not from the source-build directory. Both require exit status 0
+and the sample's `Simulation step completed successfully` and `Cleanup complete`
+messages. Record the actual package version and platform with the result.
+
+A successful configure, compilation, parse or unrelated test-suite run does
+not prove this runtime check. GPU-specific workflows additionally need the
+hardware and driver in [Requirements](README.md#requirements); a CPU run does
+not establish GPU behavior. Check [example compatibility](examples/README.md#release-compatibility)
+before choosing a package and sample.
+
 ## Public API
 
 Pre-release. C (`include/ovphysx/ovphysx.h`, `ovphysx_types.h`) is the primary
@@ -105,8 +141,8 @@ task's execution failure is reported.
 
 ## Navigation
 
-- Samples: `tests/python_samples/`, `tests/c_samples/`
-- Shipped samples: `samples/`
+- [Examples by task](examples/README.md): `tests/python_samples/`, `tests/c_samples/`
+- Shipped samples: `samples/` in an extracted SDK or inside the installed Python package.
 - Tutorials: `docs/tutorials/`
 - Developer guide: `docs/developer_guide.md`
 - Benchmarks (opt-in): `tests/benchmarks/`, `tests/python_benchmarks/` -- see

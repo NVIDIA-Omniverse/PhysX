@@ -331,15 +331,13 @@ TEST_F(SessionPhysicsCpuTest, SessionReadReportsRemovedJacobianShapeAsUnsupporte
     ASSERT_TRUE(waitForTaskSuccess(m_handle, ovphysx_release_query(m_handle, query)));
 }
 
-// Projected joint forces read before the first full step must be about 0. The session serves an
-// articulation once the first simulate has inserted it, so the read follows the warmup, a 1 ns step.
+// Projected joint forces read before the first step must be about 0.
+// Warmup inserts the CPU articulation without simulating it.
 TEST_F(SessionPhysicsCpuTest, CpuCartPoleProjectedJointForcePreStepZero) {
     using namespace session_test;
     ASSERT_TRUE(test_utils::attach_usd_with_ovstage(m_handle, "tests/data/CartPole.usda"))
         << "Failed to load CartPole.usda";
 
-    // Articulations become readable once the first simulate has inserted them (the session's
-    // step-first precondition); warmup is that first simulate, a 1 ns step.
     ASSERT_EQ(ovphysx_warmup(m_handle).status, OVPHYSX_API_SUCCESS);
 
     Column dof_forces;
@@ -362,8 +360,6 @@ TEST_F(SessionPhysicsCpuTest, CpuCartPoleProjectedJointForceMatchesActuation) {
     ASSERT_TRUE(test_utils::attach_usd_with_ovstage(m_handle, "tests/data/CartPoleForcesOncePerStep.usda"))
         << "Failed to load CartPoleForcesOncePerStep.usda";
 
-    // Articulations become readable once the first simulate has inserted them (the session's
-    // step-first precondition); warmup is that first simulate, a 1 ns step.
     ASSERT_EQ(ovphysx_warmup(m_handle).status, OVPHYSX_API_SUCCESS);
 
     ASSERT_EQ(writeUniform(m_handle, OVPHYSX_QUERY_TARGET_ARTICULATION_JOINT, OVPHYSX_ATTR_JOINT_ACTUATION_FORCE, { 10.0 }),
@@ -527,8 +523,6 @@ TEST_F(SessionPhysicsCpuTest, CpuArticulationDisableGravityRoundtrip) {
     ASSERT_TRUE(test_utils::attach_usd_with_ovstage(m_handle, "tests/data/two_articulations.usda"))
         << "Failed to load USD";
 
-    // Articulations become readable once the first simulate has inserted them (the session's
-    // step-first precondition); warmup is that first simulate, a 1 ns step.
     ASSERT_EQ(ovphysx_warmup(m_handle).status, OVPHYSX_API_SUCCESS);
 
     // Alternate 1/0 in prim-path order to exercise both set and cleared flags.
@@ -560,8 +554,6 @@ TEST_F(SessionPhysicsCpuTest, CpuArticulationDriveTypeRead) {
     ASSERT_TRUE(test_utils::attach_usd_with_ovstage(m_handle, "tests/data/two_articulations.usda"))
         << "Failed to load USD";
 
-    // Articulations become readable once the first simulate has inserted them (the session's
-    // step-first precondition); warmup is that first simulate, a 1 ns step.
     ASSERT_EQ(ovphysx_warmup(m_handle).status, OVPHYSX_API_SUCCESS);
 
     Column drive_types;
@@ -591,8 +583,6 @@ TEST_F(SessionPhysicsCpuTest, CpuArticulationDriveTypeExactMapping) {
     ASSERT_TRUE(test_utils::attach_usd_with_ovstage(m_handle, "tests/data/drive_type_articulation.usda"))
         << "Failed to load USD";
 
-    // Articulations become readable once the first simulate has inserted them (the session's
-    // step-first precondition); warmup is that first simulate, a 1 ns step.
     ASSERT_EQ(ovphysx_warmup(m_handle).status, OVPHYSX_API_SUCCESS);
 
     Column drive_types;
@@ -624,11 +614,8 @@ TEST_F(SessionPhysicsCpuTest, CpuArticulationDisableGravitySuppressesFall) {
     const char* links = "/World/articulation2/*";
     Column root_pose, root_vel;
 
-    // Disable gravity before the first full step. Stepping under gravity first would
-    // leave the root coasting downward, so a stationary-height assertion could
-    // be satisfied by that momentum rather than by gravity suppression. The
-    // articulation is readable only after the first simulate, so a warmup (a 1 ns
-    // step, too short to build momentum) precedes the write.
+    // Insert the articulation without simulating, then disable gravity before
+    // the first step so no downward momentum can mask the result.
     ASSERT_EQ(ovphysx_warmup(m_handle).status, OVPHYSX_API_SUCCESS);
     ASSERT_GT(writeUniform(m_handle, OVPHYSX_QUERY_TARGET_ARTICULATION_LINK, OVPHYSX_ATTR_DISABLE_GRAVITY, { 1 }, links), 0);
 
@@ -723,8 +710,7 @@ static void RunMultiCartRailPrismaticDofVelocity(ovphysx_instance_handle_t m_han
     ASSERT_TRUE(test_utils::attach_usd_with_ovstage(m_handle, usd_asset))
         << "Failed to load " << usd_asset;
 
-    // The carts are readable only after the first simulate: warmup (a 1 ns step) keeps the
-    // no-settle write ahead of any real step.
+    // Prepare the carts before the optional settling step.
     ASSERT_EQ(ovphysx_warmup(m_handle).status, OVPHYSX_API_SUCCESS);
     if (do_settle) {
         ASSERT_TRUE(stepN(m_handle, 1));
@@ -885,8 +871,6 @@ TEST_F(SessionPhysicsCpuTest, CpuPrismaticDofVelocity_NoDriftOnSingleArticulatio
     ASSERT_TRUE(test_utils::attach_usd_with_ovstage(m_handle, "tests/data/CartRailNoPole.usda"))
         << "Failed to load CartRailNoPole.usda";
 
-    // Articulations become readable once the first simulate has inserted them (the session's
-    // step-first precondition); warmup is that first simulate, a 1 ns step.
     ASSERT_EQ(ovphysx_warmup(m_handle).status, OVPHYSX_API_SUCCESS);
 
     const float set_vel = 2.0f;
@@ -1350,7 +1334,6 @@ TEST_F(SessionPhysicsCpuTest, CpuOnlyLifecycle_NoCrash) {
 
     ASSERT_TRUE(stepN(m_handle, 3)) << "CPU step failed";
 
-    // warmup() runs in CPU mode too: a 1ns step for lazy init, and it disables Fabric sync.
     ovphysx_result_t result = ovphysx_warmup(m_handle);
     EXPECT_EQ(result.status, OVPHYSX_API_SUCCESS) << "warmup should succeed in CPU mode";
 
@@ -2594,7 +2577,6 @@ void run_cartpole_pre_step_zero(ovphysx_instance_handle_t handle, const char* us
     ASSERT_TRUE(test_utils::attach_usd_with_ovstage(handle, usda_relpath))
         << "Failed to load " << usda_relpath;
 
-    // The articulation is readable only after the first simulate; warmup is that simulate, a 1 ns step.
     ASSERT_EQ(ovphysx_warmup(handle).status, OVPHYSX_API_SUCCESS);
     // 0 on a CPU scene.
     const uintptr_t ctx = cudaContextOf(handle, "/physicsScene", OVPHYSX_PHYSX_TYPE_SCENE);

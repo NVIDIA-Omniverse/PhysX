@@ -38,6 +38,8 @@
 # @covers AC-5a AC-9 AC-11 AC-12
 # @implements REQ-PYTHON-READPOOL-001
 # @covers AC-3
+# @implements REQ-PYTHON-CONFIG-001
+# @covers AC-1 AC-2
 # @implements REQ-PYTHON-BINDING-DEVICE-001
 # @covers AC-1 AC-2 AC-3 AC-4
 # @implements REQ-PYTHON-CLONE-001
@@ -129,6 +131,8 @@ Thread Safety
 # @covers AC-3 AC-5 AC-6 AC-8
 # @implements REQ-CAPI-SDF-001
 # @covers AC-3 AC-4
+# @implements REQ-CAPI-OBJECTTYPE-001
+# @covers AC-5
 
 # @implements REQ-CAPI-OVSTAGE-ATTACH-001
 # @covers AC-3
@@ -2585,7 +2589,7 @@ class ContactBinding:
     """Contact tensor binding backed by IRigidContactView.
 
     .. deprecated:: 0.6.0
-        The contact-binding API is deprecated and retained for compatibility.
+        ovphysx contact bindings are deprecated; use :meth:`PhysX.query` (``contacts=`` for filters) and :meth:`PhysX.read` on ``CONTACT_SENSOR``.
 
     Do not instantiate directly. Use :meth:`PhysX.create_contact_binding` to
     obtain an instance. The :attr:`sensor_paths` and :attr:`filter_paths`
@@ -2692,7 +2696,7 @@ class ContactBinding:
         """Read net normal forces into output, shape ``[sensor_count, 3]``.
 
         .. deprecated:: 0.6.0
-            The contact-binding API is deprecated and retained for compatibility.
+            ovphysx contact bindings are deprecated; use :meth:`PhysX.query` (``contacts=`` for filters) and :meth:`PhysX.read` on ``CONTACT_SENSOR``.
 
         Sums world-space normal forces over all reported contacts of each sensor,
         regardless of filters or detailed-contact capacity. Add
@@ -2707,7 +2711,7 @@ class ContactBinding:
         """Read net friction forces into output, shape ``[sensor_count, 3]``.
 
         .. deprecated:: 0.6.0
-            The contact-binding API is deprecated and retained for compatibility.
+            ovphysx contact bindings are deprecated; use :meth:`PhysX.query` (``contacts=`` for filters) and :meth:`PhysX.read` on ``CONTACT_SENSOR``.
 
         Sums world-space friction-anchor forces over all reported contacts of each
         sensor, including contacts with bodies not matched by the configured
@@ -2729,7 +2733,7 @@ class ContactBinding:
         """Read normal forces into output, shape ``[sensor_count, filter_count, 3]``.
 
         .. deprecated:: 0.6.0
-            The contact-binding API is deprecated and retained for compatibility.
+            ovphysx contact bindings are deprecated; use :meth:`PhysX.query` (``contacts=`` for filters) and :meth:`PhysX.read` on ``CONTACT_SENSOR``.
 
         Each entry sums world-space normal forces for its sensor/filter pair,
         independently of detailed-contact capacity. Adding
@@ -2744,7 +2748,7 @@ class ContactBinding:
         """Read friction forces into output, shape ``[sensor_count, filter_count, 3]``.
 
         .. deprecated:: 0.6.0
-            The contact-binding API is deprecated and retained for compatibility.
+            ovphysx contact bindings are deprecated; use :meth:`PhysX.query` (``contacts=`` for filters) and :meth:`PhysX.read` on ``CONTACT_SENSOR``.
 
         Each entry sums world-space friction forces for its sensor/filter pair,
         independently of detailed-contact capacity. Only contacts with configured
@@ -2796,7 +2800,7 @@ class ContactBinding:
         """Read detailed normal contact data into flat buffers.
 
         .. deprecated:: 0.6.0
-            The contact-binding API is deprecated and retained for compatibility.
+            ovphysx contact bindings are deprecated; use :meth:`PhysX.query` (``contacts=`` for filters) and :meth:`PhysX.read` on ``CONTACT_SENSOR``.
 
         ``contact_forces`` contains scalar normal forces. Multiply each scalar
         by the corresponding ``normals`` vector to obtain the world-space
@@ -3009,7 +3013,7 @@ class ContactBinding:
         """Read detailed friction contact data into flat buffers.
 
         .. deprecated:: 0.6.0
-            The contact-binding API is deprecated and retained for compatibility.
+            ovphysx contact bindings are deprecated; use :meth:`PhysX.query` (``contacts=`` for filters) and :meth:`PhysX.read` on ``CONTACT_SENSOR``.
 
         Returns world-space friction force vectors at friction anchors. These
         anchors need not correspond one-to-one with the contact points from
@@ -3166,9 +3170,15 @@ def _raise_config_error(result, operation: str) -> None:
 
 
 def set_global_config(key: GlobalConfigKey, value: bool | int | float | str) -> None:
-    """Set one process-global value. Environment overrides remain authoritative."""
+    """Set one process-global value. Environment overrides remain authoritative.
+
+    Raises:
+        ValueError: ``key`` is not a :class:`~ovphysx.types.GlobalConfigKey`
+            member. No setting changes.
+    """
+    enum_key = GlobalConfigKey(key)
     native_value = _make_scoped_config_value(value)
-    result = _lib.ovphysx_set_global_config(int(key), native_value)
+    result = _lib.ovphysx_set_global_config(int(enum_key), native_value)
     if result.status != ApiStatus.SUCCESS:
         _raise_config_error(result, "set_global_config")
 
@@ -4530,7 +4540,7 @@ class PhysX:
         """Classify an authored USD prim by TensorAPI object type.
 
         .. deprecated:: 0.6.0
-            Object-type lookup is deprecated.
+            ovphysx object-type lookup is deprecated; for type-specific reads use ``SimObjectType`` with :meth:`PhysX.query` and :meth:`PhysX.read`. These do not classify an unknown object.
 
         See :class:`ObjectType` for the taxonomy. Paths with no classified
         simulation object return ``ObjectType.INVALID`` with success. The call
@@ -4547,7 +4557,7 @@ class PhysX:
             INVALID.
         """
         _warn_legacy_api(
-            "ovphysx object-type lookup is deprecated and will be removed in a future release."
+            "ovphysx object-type lookup is deprecated and will be removed in a future release; for type-specific reads use SimObjectType with PhysX.query and PhysX.read (not object classification)."
         )
         self._check_valid()
         out = c_uint32(0)
@@ -4819,8 +4829,9 @@ class PhysX:
             cuda_wait_event: Event the DirectGPU update additionally waits for.
 
         Raises:
-            ValueError: If a selection is combined with ``scope=ACTIVE``, ``pattern`` is empty, or ``query``
-                is combined with a selection or is not an ``ARTICULATION`` query.
+            ValueError: If a selection is combined with ``scope=ACTIVE``, ``pattern`` is empty, ``prim_paths``
+                is empty with no ``pattern``, or ``query`` is combined with a selection or is not an
+                ``ARTICULATION`` query.
             RuntimeError: If the update fails.
         """
         self._check_valid()
@@ -4908,7 +4919,8 @@ class PhysX:
                 ``cuda_stream`` or before ``cuda_wait_event``; nothing else may use ``out`` until it returns.
 
         Raises:
-            ValueError: If ``pattern`` is empty, or an array is not C-contiguous.
+            ValueError: If ``pattern`` is empty, ``prim_paths`` is empty with no ``pattern``, or an array is not
+                C-contiguous.
             RuntimeError: If an array has the wrong dtype, shape or device, N is not the number of selected SDF
                 shapes (the message states it) or exceeds 65535, N x Q exceeds 2^31 - 1, the instance is not
                 DirectGPU, the scene has not simulated since physics objects last changed, the producer handoff
@@ -5765,8 +5777,10 @@ class PhysX:
               prim_paths=None, pattern=None, contacts=None, metadata: bool = True) -> Operation[Query]:
         """Submit a reusable selector. Handles and metadata require successful completion.
 
-        Explicit prim handles take precedence over a pattern. Selections use ALL
-        scope and keep their resolved membership; a whole-type ACTIVE selector is
+        Explicit prim handles take precedence over a pattern. An empty prim_paths
+        list defers to the pattern; with no pattern it raises ValueError instead of
+        selecting the whole set. Selections use ALL scope and keep their resolved
+        membership; a whole-type ACTIVE selector is
         reevaluated when a session opens. Metadata is a creation-time snapshot;
         use metadata=False to omit optional discovery work. ``contacts`` selects
         CONTACT_SENSOR rows and optional paired filters through ContactSelection;
@@ -5799,6 +5813,12 @@ class PhysX:
             raise RuntimeError(_NO_SESSION_STAGE)
         if pattern == "":
             raise ValueError("pattern must be non-empty; pass pattern=None (or omit it) for the whole set")
+        # C has no empty handle list (a zero count means "use the pattern"), so an empty list with no pattern is
+        # refused as C refuses it, not widened to the whole set.
+        if prim_paths is not None and len(prim_paths) == 0 and pattern is None:
+            raise ValueError(
+                "prim_paths is empty and no pattern is given; pass prim_paths=None (or omit it) for the whole set"
+            )
         if selecting and int(scope) != int(ObjectScope.ALL):
             raise ValueError(
                 "prim_paths/pattern select a fixed prim set and cannot be combined with scope=ACTIVE; "
@@ -6290,10 +6310,16 @@ class PhysX:
         )
 
     def set_config(self, key: ConfigKey, value: bool | int | float | str) -> None:
-        """Set one value retained by this instance."""
+        """Set one value retained by this instance.
+
+        Raises:
+            ValueError: ``key`` is not a :class:`~ovphysx.types.ConfigKey`
+                member. This instance's settings do not change.
+        """
         self._check_valid()
+        enum_key = ConfigKey(key)
         native_value = _make_scoped_config_value(value)
-        result = self._lib.ovphysx_set_config(self.handle, int(key), native_value)
+        result = self._lib.ovphysx_set_config(self.handle, int(enum_key), native_value)
         if result.status != ApiStatus.SUCCESS:
             _raise_config_error(result, "PhysX.set_config")
 
@@ -6652,9 +6678,10 @@ class PhysX:
     def warmup(self) -> None:
         """Explicitly run the warmup step (synchronous).
 
-        On first call, runs a minimal simulation step (~1ns) to initialize PhysX
-        structures. Works in both CPU and GPU mode (in GPU mode this also populates
-        DirectGPU buffers).
+        On first call, finishes pending PhysX object construction. If every
+        attached scene uses CPU dynamics, no simulation step is run and initial
+        state is preserved. Otherwise, a minimal simulation step (~1ns) runs on
+        all attached scenes, also populating DirectGPU buffers when enabled.
 
         Normally done automatically on the first tensor read, but calling it
         explicitly lets you control when the latency occurs.
@@ -6667,7 +6694,7 @@ class PhysX:
             RuntimeError: If warmup fails.
 
         Side effects:
-            - Advances simulation by a minimal timestep on first call.
+            - Advances simulation on first call only if an attached scene uses GPU dynamics.
         Threading:
             - Do not call concurrently with other operations on this instance.
         """
@@ -6960,7 +6987,7 @@ class PhysX:
         """Create a contact binding for reading aggregate and detailed contact tensors.
 
         .. deprecated:: 0.6.0
-            Contact bindings are deprecated.
+            ovphysx contact bindings are deprecated; use :meth:`PhysX.query` (``contacts=`` for filters) and :meth:`PhysX.read` on ``CONTACT_SENSOR``.
 
         Returns DLPack-compatible tensors of net forces ``[S, 3]`` or force
         matrices ``[S, F, 3]``. Detailed contact and friction data are exposed
@@ -7049,7 +7076,7 @@ class PhysX:
                 be positive.
         """
         _warn_legacy_api(
-            "ovphysx contact bindings are deprecated and will be removed in a future release."
+            "ovphysx contact bindings are deprecated and will be removed in a future release; use PhysX.query (contacts= for filters) and PhysX.read on CONTACT_SENSOR."
         )
         self._check_valid()
         n_sensors = len(sensor_patterns)
@@ -7142,7 +7169,7 @@ class PhysX:
             sdf.destroy()
         """
         _warn_legacy_api(
-            "ovphysx SDF views are deprecated and will be removed in a future release."
+            "ovphysx SDF views are deprecated and will be removed in a future release; use PhysX.evaluate_sdf_shapes over an SDF_SHAPE query."
         )
         self._check_valid()
         handle = self._omni_physx_sdk_handle.value

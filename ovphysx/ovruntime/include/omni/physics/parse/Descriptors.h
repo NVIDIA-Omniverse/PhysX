@@ -1776,6 +1776,9 @@ struct CctDesc : PhysxObjectDesc
 
     float slopeLimit = 0.0f;
     carb::Float3 pos = { 0.0f, 0.0f, 0.0f };
+    // Local-to-world rotation, xyzw. Identity when the prim's world rotation is identity.
+    // The up-axis token still owns the simulated capsule; this rotation is the reported pose.
+    carb::Float4 rotation = { 0.0f, 0.0f, 0.0f, 1.0f };
     carb::Float3 scale = { 1.0f, 1.0f, 1.0f };
     ObjectId sceneId = kInvalidObjectId;
 };

@@ -3,7 +3,7 @@ name: ovphysx-ovd-investigation
 description: Use when recording selected OvPhysX objects to FILE or TCP, choosing capture data from a receiver, investigating supported finalized OVD captures, or checking CPU/GPU motion against live state.
 metadata:
   author: NVIDIA Omniverse Physics
-  version: "0.1.8"
+  version: "0.1.9"
   tags: "ovphysx, omnipvd, capture, inspection"
 compatibility: Selection requires OvPhysX 0.8 with the selective-recording/TCP APIs, physx-usd-schemas for USD population, and a compatible native receiver for TCP control. Finalized-file inspection requires a separate ovd-inspect executable. GPU capture requires CUDA.
 ---
@@ -69,7 +69,7 @@ around that optional Newton discovery, and only for scenes without `newton:*`
 attributes. Always propagate a missing PhysX provider; scenes authoring `newton:*` attributes require the
 `newton-usd-schemas` package or population drops those attributes. Populate with
 `open_usd_with_desc(..., descs=physics_population_descs(rendering=True))`: the physics
-population description, and RENDERING beside it for colliders under native scene-graph instances. Seal the
+population description, and RENDERING beside it for point-instancer prototype geometry or a shared renderer. Seal the
 ordinal and collect `physx.wait_task(physx.attach_ovstage(stage, read_ordinal=ordinal))`.
 Choose a persistent output path, then call
 `start_recording(OmniPvdDestination.file(exact_path))`, step and check

@@ -7,6 +7,9 @@
  *
  * @implements REQ-LOAD-OBJECTDB-001
  * @covers AC-1 AC-2 AC-3 AC-4
+ *
+ * @implements REQ-PARSE-CONSUMER-001
+ * @covers AC-25
  */
 #pragma once
 
@@ -110,13 +113,18 @@ using JointPathIndexMap = std::unordered_map<omni::physics::parse::ObjectKey, si
 // set is just a KeySet used for membership tests.
 using PathSet = KeySet;
 using BodyMap = std::unordered_map<omni::physics::parse::ObjectKey, BodyDescAndColliders, omni::physics::parse::ObjectKey::Hash>;
+// The entries of a BodyMap in the order they were added, which is scan order. Bodies are created
+// from this, the last added first: the map itself iterates by the numbers its keys carry, and under
+// ovstage those differ from process to process. Last first is the required direction: first to last
+// measured slower for articulations piled on each other (REQ-PARSE-CONSUMER-001 AC-25).
+using BodyOrder = std::vector<BodyMap::value_type*>;
 using BodyVector = std::vector<std::pair<omni::physics::parse::ObjectKey, BodyDescAndColliders>>;
 using JointMap = std::unordered_map<omni::physics::parse::ObjectKey, omni::physx::usdparser::PhysxJointDesc*, omni::physics::parse::ObjectKey::Hash>;
 using JointUnorderedMap =
     std::unordered_map<omni::physics::parse::ObjectKey, omni::physx::usdparser::PhysxJointDesc*, omni::physics::parse::ObjectKey::Hash>;
-using ArticulationMap = std::unordered_map<omni::physics::parse::ObjectKey,
-                                           std::vector<omni::physx::usdparser::PhysxArticulationDesc*>,
-                                           omni::physics::parse::ObjectKey::Hash>;
+// Articulation descs in scan order. Articulations are created from this, the last articulation prim
+// first, for the reason given at BodyOrder (REQ-PARSE-CONSUMER-001 AC-25).
+using ArticulationVector = std::vector<omni::physx::usdparser::PhysxArticulationDesc*>;
 using CollisionBlockPair = std::pair<omni::physics::parse::ObjectKey, omni::physics::parse::ObjectKey>;
 using CollisionPairVector = std::vector<CollisionBlockPair>;
 using CollisionGroupsMap = std::unordered_map<omni::physics::parse::ObjectKey,

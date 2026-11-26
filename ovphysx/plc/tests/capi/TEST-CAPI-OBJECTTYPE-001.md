@@ -40,3 +40,8 @@ joints stay `ARTICULATION_JOINT`. Regression for NVBugs 6560084.
 - Python enum exposes `ObjectType.JOINT == 6` and `ObjectType.CUSTOM_JOINT == 7`
   (AC-1). Runtime custom-joint classification is asserted in
   `TestCustomRegistration.cpp` (AC-4).
+- The Python `get_object_type` deprecation warning names `SimObjectType`,
+  `PhysX.query`, and `PhysX.read`, and keeps the `object-type lookup is deprecated`
+  prefix and distinguishes type-specific reads from classification (AC-5).
+  `test_object_type_deprecation_docs_and_stub` checks the Python documentation and stub;
+  `test_legacy_c_successor_messages` in `ovphysx/tests/python_tests/cpu_tests/test_legacy_successor_messages.py` checks the C declaration (AC-5).

@@ -52,6 +52,7 @@ Published whenever the prim type is one of the eight joint types the consumer en
 
 ## Notes
 
+- Live edits to physics:localPos0, physics:localPos1, physics:localRot0 and physics:localRot1 are not applied to articulation joints once created. Author these frames before attaching the stage, or detach and reattach the edited stage. See [runtime joint-frame limitations](../read_write/limitations.md).
 - Enumeration is one exact prim-type query per joint type, so prims whose type merely derives from PhysicsJoint are not found; the type list is closed apart from consumer-registered custom joint tokens. physics:localPos0 is only the fallback probe column: normally the query's discovered-attribute set materialises the prim list, so a joint with no authored localPos0 is still found.
 - A prim typed exactly PhysicsJoint is the D6 joint. Its multi-apply instance names are: PhysicsLimitAPI and PhysicsDriveAPI: transX, transY, transZ, rotX, rotY, rotZ, distance; PhysicsJointStateAPI: transX, transY, transZ, rotX, rotY, rotZ (no distance); PhysxLimitAPI: the same seven as PhysicsLimitAPI; PhysxJointAxisAPI and PhysxDrivePerformanceEnvelopeAPI: rotX, rotY, rotZ only.
 - Minimal column set for a working joint between two bodies: the prim type token, physics:body0 and physics:body1. Everything else falls to the parser defaults above; localPos0/1 default to the body origins.

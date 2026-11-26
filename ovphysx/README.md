@@ -13,15 +13,25 @@
 
 ovphysx is a standalone library for USD-based physics simulation, offering a C API with Python bindings. It wraps NVIDIA PhysX, consumes caller-owned ovstage data, runs simulation, and exposes simulation output as Warp arrays in Python and DLTensor descriptors in C; no Omniverse installation is required.
 
-## 1. What is ovphysx?
+## Start Here
+
+| I want to | Start with |
+|---|---|
+| Install and run Python | [Python quickstart](#python) |
+| Build and run a native application | [C SDK quickstart](#c-sdk) |
+| Find an API | [C API](https://nvidia-omniverse.github.io/PhysX/ovphysx/latest/api.html) or [Python API](https://nvidia-omniverse.github.io/PhysX/ovphysx/latest/python_api.html) |
+| Choose a working example | [Examples by task](examples/README.md) |
+| Give an assistant a task playbook | [Agent skill catalog](skills/README.md) |
+| Diagnose a problem | [Troubleshooting](docs/local_development.md#troubleshooting) or [support](#support) |
+
+## Overview
 
 **ovphysx** is a standalone library for **USD-based physics simulation**, exposing a **C API with Python bindings**. It wraps NVIDIA PhysX SDK, consumes caller-owned ovstage data, runs the simulation, and exposes state through **Warp arrays in Python** and **DLTensor descriptors in C**, all with **no Omniverse Kit installation required**. It ships, loads, and links no OpenUSD library of its own: ovstage ingests the USD scene, and the application owns whatever USD it authors with. The result is USD-native physics in Python or C/C++ applications without a Kit installation.
 
 **NVIDIA PhysX SDK** is the popular and stable **real-time physics simulation engine** underneath — the same GPU-accelerated rigid-body, articulation, and contact solver used across robotics, simulation, and interactive 3D for over a decade. PhysX is open source under Apache 2.0. ovphysx is the path that brings that engine to developers as a lightweight, USD-first, kitless library.
 
----
 
-## 2. What functionalities are available, and who are the target users?
+### Workflows and users
 
 **What you can do with it:**
 
@@ -42,20 +52,7 @@ ovphysx is a standalone library for USD-based physics simulation, offering a C A
 
 ---
 
-## 3. Documentation and reference links
-
-- **User Guide & Tutorials:** <https://nvidia-omniverse.github.io/PhysX/ovphysx/latest/index.html>
-- **C API Reference:** <https://nvidia-omniverse.github.io/PhysX/ovphysx/latest/api.html>
-- **Python API Reference:** <https://nvidia-omniverse.github.io/PhysX/ovphysx/latest/python_api.html>
-- **PhysX project home:** <https://nvidia-omniverse.github.io/PhysX/>
-- **Source (GitHub):** <https://github.com/NVIDIA-Omniverse/PhysX/tree/main/ovphysx>
-- **PyPI:** <https://pypi.org/project/ovphysx/>
-- **Pre-built C/C++ SDK (Releases):** <https://github.com/NVIDIA-Omniverse/PhysX/releases>
-- **Community & support:** [Discussions](https://github.com/NVIDIA-Omniverse/PhysX/discussions) · [Issues](https://github.com/NVIDIA-Omniverse/PhysX/issues) · [#physics Discord](https://discord.com/invite/XWQNJDNuaC)
-
----
-
-## 4. System requirements
+## Requirements
 
 - Python **3.10+**
 - **Linux** (x86_64, aarch64) or **Windows** (x86_64)
@@ -68,41 +65,44 @@ ovphysx is a standalone library for USD-based physics simulation, offering a C A
   that location is not writable, initialization can fail with `PermissionError`
   or `OSError`. Set `WARP_CACHE_PATH` to a writable directory before Warp is
   initialized, for example before the first `read()`/`write()` call.
+- Native applications need the SDK's CMake/compiler toolchain described in the
+  [C quickstart](#c-sdk). Python users do not need a native compiler.
+- Installation and the first native configure need network access to the package
+  sources. Prepare all archives and schema providers before an offline run.
+- GPU dynamics needs a supported NVIDIA GPU and a CUDA 12.8-compatible driver;
+  see [Quickstart prerequisites](docs/tutorials/quickstart.md#prerequisites).
+  Prebuilt packages do not require a separately installed CUDA Toolkit.
 
----
+## Getting Started
 
-## 5. Licensing
+The commands below install public packages from PyPI or GitHub Releases. Match
+an SDK or wheel to the release you intend to use; this checkout may be newer
+than the published packages. If its [VERSION](VERSION) is not available yet,
+use an explicitly supplied candidate package or [build this checkout](#build).
 
-- **Source code:** [Apache License 2.0](LICENSE.txt), except for the separately licensed components listed below.
-- **Pre-built binaries** (SDK packages and Python wheels): distributed under the [NVIDIA Omniverse License](licenses/LICENSE-binary.txt).
+### Python
 
-[Third-party and separately licensed source notices](THIRD_PARTY_NOTICES.md)
-identify the included components, original copyright holders, and source paths.
-
-| Component or distribution | License and full text |
-|---|---|
-| DLPack header under include/ovphysx/dlpack/ | [Apache License 2.0](tools/internal-licenses/dlpack-LICENSE.txt) |
-| OpenUSD-derived math routines under ovruntime/source/common/ | [Tomorrow Open Source Technology License 1.0](tools/internal-licenses/OpenUSD-LICENSE.txt) |
-| V-HACD code under ovruntime/source/omni.convexdecomposition/plugins/ | [BSD 3-Clause](tools/internal-licenses/vhacd-LICENSE.txt) |
-| Repoman bootstrap files under tools/repoman/, plus repo.sh and repo.bat | [MIT](tools/internal-licenses/repoman-LICENSE.txt) |
-| Packman bootstrap files under tools/packman/ and ovruntime/tools/packman/ | [Apache License 2.0](LICENSE.txt) |
-| ovphysx SDK packages and Python wheels | [NVIDIA Omniverse terms](licenses/LICENSE-binary.txt) |
-| Omniverse Extensions dependency | [NVIDIA Omniverse terms](tools/internal-licenses/Omniverse-Extensions-LICENSE.txt) |
-
-> ovphysx is pre-release; APIs may change before 1.0. Applications install
-> `physx-usd-schemas` separately and register it before USD population or
-> schema-registry access. Scenes using `newton:*` attributes also need
-> `newton-usd-schemas`. See [Physics Schemas](docs/physics_schemas.md).
-
-## Quick Start
+Use Python 3.10+ and an empty working directory outside the source checkout:
 
 ```bash
-pip install ovphysx physx-usd-schemas newton-usd-schemas
+mkdir ovphysx-start
+cd ovphysx-start
+python -m venv .venv
 ```
 
-`newton-usd-schemas` is the Newton USD schema the snippet below registers next
-to the external PhysX schemas; scenes that author no `newton:*` attributes can leave it out
-and drop the `newton_schema_root()` entry.
+Activate it with `source .venv/bin/activate` on Linux, or
+`.\.venv\Scripts\Activate.ps1` in Windows PowerShell. Then install the library
+and the two external schema providers used by this example:
+
+```bash
+python -m pip install ovphysx physx-usd-schemas newton-usd-schemas
+```
+
+Pip installs the compatible OVStage dependency. The wheel supplies the USD
+scene under `ovphysx/samples/data/`; no separate scene download is needed.
+The first install downloads native libraries, and initial runtime setup can
+take longer than later steps. Save this complete program as
+`hello_ovphysx.py` in the working directory:
 
 ```python
 from pathlib import Path
@@ -137,133 +137,145 @@ ovstage.population.open_usd_with_desc(
 # attach_ovstage() reads at a sealed ordinal.
 stage.advance_write_floor(ordinal=1).wait()
 
+print(f"Using ovphysx version: {ovphysx.__version__}")
 physx = PhysX()
 physx.wait_task(physx.attach_ovstage(stage, read_ordinal=1))
 physx.step_sync(1.0 / 60.0)
+print("Simulation step completed successfully")
 physx.wait_task(physx.detach_ovstage())
 physx.destroy()
 stage.destroy()
+print("Cleanup complete")
 ```
 
-Applications that own an `ovstage.Stage` attach it at the final sealed population
-ordinal before authoring later edits. A lower `read_ordinal` does not reconstruct
-an earlier Stage state. To start from the initial values, complete attach before
-authoring later edits; then seal and drain each later range explicitly. See the
-[ovstage integration guide](docs/ovstage_integration.md) for the complete
-control/output loop.
-
-## Environment Cloning
-
-Clone environments for batched reinforcement-learning workloads:
-
-```python
-from pathlib import Path
-
-import ovphysx
-from ovphysx.samples.python_samples.schema_support import physx_schema_paths
-from ovphysx import PhysX
-from ovphysx.types import ObjectScope, SimObjectType
-import ovstage
-from ovphysx.population import physics_population_descs
-
-usd_path = (
-    Path(ovphysx.__file__).resolve().parent
-    / "samples"
-    / "data"
-    / "basic_simulation.usda"
-)
-if not usd_path.is_file():
-    raise FileNotFoundError(f"ovphysx sample data is missing: {usd_path}")
-
-PhysX.set_cpu_mode(True)
-physx = PhysX()
-# Register the codeless PhysX schemas and the Newton schema before the first population call.
-ovstage.population.register_usd_schemas(
-    [*[str(p) for p in physx_schema_paths()], str(ovphysx.newton_schema_root())]
-)
-stage = ovstage.Stage("scene")
-ovstage.population.open_usd_with_desc(
-    stage,
-    str(usd_path),
-    ordinal=1,
-    time=ovstage.population.DEFAULT_TIME,
-    descs=physics_population_descs(rendering=True),
-)
-# attach_ovstage() reads at a sealed ordinal.
-stage.advance_write_floor(ordinal=1).wait()
-physx.wait_task(physx.attach_ovstage(stage, read_ordinal=1))
-physx.wait_all()
-
-# Clone before warmup or the first simulation step. clone() returns a Task
-# receipt, not the number of copies; wait_task() collects its outcome.
-targets = ["/World/envs/env1", "/World/envs/env2", "/World/envs/env3"]
-clone_task = physx.clone("/World/envs/env0", targets)
-physx.wait_task(clone_task)
-
-# Read rigid-body positions from the source and every clone.
-# CPU mode aliases the read buffer, which is invalid once the read is
-# closed: copy the values inside the block.
-with physx.read_sync(SimObjectType.RIGID_BODY, ["position"], scope=ObjectScope.ALL) as result:
-    positions = [group.tensors[0].numpy().copy() for group in result.groups]
-del result
-
-physx.wait_task(physx.detach_ovstage())
-physx.destroy()
-stage.destroy()
-```
-
-## C/C++ SDK
-
-A standalone C SDK is available for integration into non-Python applications.
-Source builds fetch the pinned native ovstage archive automatically. For the prebuilt
-SDK, download OVPhysX from the
-[PhysX GitHub Releases](https://github.com/NVIDIA-Omniverse/PhysX/releases)
-page and the matching native OVStage archive from the
-[OVStage GitHub Releases](https://github.com/NVIDIA-Omniverse/ovstage/releases)
-page. Extract them as separate package roots; do not overlay their files.
-
-After extracting the SDK, install the external provider as described in
-[Physics Schemas](docs/physics_schemas.md#installing-the-external-physx-schemas)
-and set `PHYSX_USD_SCHEMAS_ROOT`. Then build and run a bundled sample:
+Run it from that same directory:
 
 ```bash
-# /path/to/ovphysx-sdk is the extracted SDK package (pre-built binaries from GitHub Releases)
-cmake -B build -S /path/to/ovphysx-sdk/samples/c_samples/hello_world_c \
-  -DCMAKE_PREFIX_PATH="/path/to/ovphysx-sdk;/path/to/ovstage"
-cmake --build build
-./build/hello_world_c
+python hello_ovphysx.py
 ```
 
-The SDK includes ready-to-build samples in `samples/c_samples/` covering core
-workflows (hello world, session read/write, cloning, contacts, OmniPVD recording).
-Each sample has its own `CMakeLists.txt` that uses `find_package(ovphysx)`.
+Success is exit status 0 and these final lines, after the installed version and
+any runtime diagnostics:
+
+```text
+Simulation step completed successfully
+Cleanup complete
+```
+
+This confirms that the sample populated a Stage, attached it, completed one
+simulation step and released its resources. To use the shipped Python program
+instead, run `python -m ovphysx.samples.python_samples.hello_world`; it prints
+the same success lines. For later edits, seal and drain each ordinal range as
+shown in [OVStage integration](docs/ovstage_integration.md).
+
+### C SDK
+
+Use the [OVPhysX SDK from PhysX Releases](https://github.com/NVIDIA-Omniverse/PhysX/releases)
+for your platform, a C compiler and CMake (3.22+ on Linux; 4.1+ on Windows).
+Extract the SDK and open a shell in its root, the directory containing
+`samples/`. On Windows use Visual Studio Developer PowerShell configured for
+x64. Python 3.8+ and network access are needed for the dependency setup below.
+
+OVStage is a separate native package. `find_package(ovphysx)` fetches the
+compatible archive on first configure if you do not supply one. For an offline
+build, extract the matching [OVStage release](https://github.com/NVIDIA-Omniverse/ovstage/releases)
+separately, add its absolute root to `CMAKE_PREFIX_PATH`, and set
+`-DOVPHYSX_FETCH_OVSTAGE=OFF`. Do not overlay the two packages.
+
+From the extracted OVPhysX SDK root, fetch the locked external schema provider,
+then configure and build the bundled C sample. `.deps/physx-schemas/` and
+`build-hello-world/` are generated directories:
+
+```bash
+python samples/c_samples/common/fetch_physx_schemas.py --dest .deps/physx-schemas
+cmake -S samples/c_samples/hello_world_c -B build-hello-world -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD"
+cmake --build build-hello-world --config Release
+```
+
+On Linux, still in the SDK root:
+
+```bash
+export PHYSX_USD_SCHEMAS_ROOT="$PWD/.deps/physx-schemas"
+./build-hello-world/hello_world_c
+```
+
+On Windows PowerShell, still in the SDK root:
+
+```powershell
+$env:PHYSX_USD_SCHEMAS_ROOT = "$PWD/.deps/physx-schemas"
+.\build-hello-world\Release\run_hello_world_c.cmd
+```
+
+The Windows command above uses the Visual Studio generator. With Ninja, use
+`.\build-hello-world\run_hello_world_c.cmd` instead. These launchers set the
+OVStage runtime search path; the sample CMake project copies the OVPhysX DLLs.
+The sample scene is bundled at `samples/data/simple_physics_scene.usda`.
+
+Success is exit status 0 and these lines after any runtime diagnostics:
+
+```text
+Simulation step completed successfully
+Cleanup complete
+```
+
+Building alone does not establish that the simulation ran. The sample checks
+both step submission and its completed task result before printing success.
+C++ applications can call this C ABI; the separate
+[experimental C++ wrapper](include/ovphysx/experimental/ovphysx.hpp) is not a
+stable API. See the [SDK integration guide](docs/tutorials/quickstart.md#cc)
+for custom applications and runtime setup.
 
 ## Documentation
 
-- [User Guide & Tutorials](https://nvidia-omniverse.github.io/PhysX/ovphysx/latest/index.html)
-- [C API Reference](https://nvidia-omniverse.github.io/PhysX/ovphysx/latest/api.html)
-- [Python API Reference](https://nvidia-omniverse.github.io/PhysX/ovphysx/latest/python_api.html)
+Use the [documentation index](docs/README.md) for the published user guide,
+concepts, tutorials, language-specific API references and troubleshooting.
 
-## Requirements
+## Examples
 
-- Python 3.10+
-- Linux (x86_64, aarch64) or Windows (x86_64)
-- **x86_64 only:** CPU must support AVX (see [System requirements](#4-system-requirements) above). Linux aarch64 is unaffected. ovphysx fails fast at initialize when AVX is missing.
-- NVIDIA GPU + driver recommended (CPU-only simulation also supported); CUDA graph capture needs a driver for CUDA 12.5 or newer
+The [example index](examples/README.md) groups the Python and native samples by
+task: first simulation, reads and writes, cloning, and recording. It identifies
+package versus source paths and release compatibility.
 
+## Agent Skills
 
-## Links
+The [complete skill catalog](skills/README.md) lists every published task
+playbook and when to use it. Canonical files are under `skills/<name>/SKILL.md`.
+In an installed Python environment, `python -m ovphysx --skills-path` prints
+their location. Give your assistant the selected `SKILL.md` and keep its
+referenced files available; these skills are documentation, not an installer.
 
-- [PyPI](https://pypi.org/project/ovphysx/)
-- [Documentation](https://nvidia-omniverse.github.io/PhysX/ovphysx/latest/index.html)
-- [Issues](https://github.com/NVIDIA-Omniverse/PhysX/issues)
-- [Discord](https://discord.com/invite/XWQNJDNuaC)
+## Releases
 
-## Working in this repository
+- [Release artifacts and notes](https://github.com/NVIDIA-Omniverse/PhysX/releases)
+  provide the published native SDKs; [PyPI](https://pypi.org/project/ovphysx/)
+  provides the Python wheels.
+- [Changelog](docs/changelog.md) records changes and migration requirements;
+  [VERSION](VERSION) identifies this checkout.
+- [Migrating from 0.7 to 0.8](docs/migrating_0_7_to_0_8.md) explains compatibility
+  changes. Native applications must use an OVStage package compatible with the
+  selected SDK; the SDK's CMake configuration checks that dependency.
+
+## Support
+
+Ask usage questions in [Discussions](https://github.com/NVIDIA-Omniverse/PhysX/discussions)
+or [Physics Discord](https://discord.com/invite/XWQNJDNuaC). Report reproducible
+product defects in [Issues](https://github.com/NVIDIA-Omniverse/PhysX/issues),
+including the package version, platform and a minimal reproducer. Start with
+[Troubleshooting](docs/local_development.md#troubleshooting) for setup failures.
+Report vulnerabilities through the [security policy](docs/SECURITY.md).
+
+## Contributing
+
+Discuss substantial changes in the project's issue tracker. Follow the
+[coding conventions](docs/coding_style.md) and [agent/contributor guidance](AGENTS.md)
+for source changes, and include the relevant validation with a pull request.
+The source build and test instructions follow.
+
+### Working in this repository
 
 This section is for developers who build, test, or modify ovphysx from source.
 
-### Prerequisites
+#### Prerequisites
 
 - A Windows (x86_64) or Linux (x86_64, aarch64) development environment
 - CMake 3.22+ on Linux, CMake 4.1+ on Windows
@@ -278,7 +290,7 @@ This section is for developers who build, test, or modify ovphysx from source.
   22.04 (or equivalent glibc 2.35) environment has to be arranged.
 - On Windows, `build.bat` defaults to the Visual Studio generator; `set GENERATOR=ninja` to opt into Ninja.
 
-### Build
+#### Build
 
 Run from the `ovphysx/` directory of the source checkout. On Linux:
 
@@ -304,7 +316,7 @@ Build a Python wheel:
 cmake -P scripts/build_wheel.cmake
 ```
 
-### Build options
+#### Build options
 
 | Flag | Long | Description |
 |------|------|-------------|
@@ -345,7 +357,7 @@ different external provider wheel and requires no clean rebuild.
 If the build or first run fails, see
 [Troubleshooting: common build failures](docs/local_development.md#troubleshooting).
 
-### Debug build
+#### Debug build
 
 Build with debug symbols from `ovphysx/`. On Linux:
 
@@ -377,7 +389,7 @@ silently mixing Release OVStage binaries with Debug USD/TBB dependencies.
 
 **Windows limitation:** Debug builds compile successfully on Windows, but tests are still failing. Full Windows debug support is planned for a future release.
 
-### Testing
+#### Testing
 
 Run the full suite (build + install + wheel + all tests):
 
@@ -413,7 +425,7 @@ CI runs the same build/test steps plus extra validation (`ci_validate.cmake`), d
 and packaging. The SPDX legal-blurb check is a separate `lint-ovphysx` job; run it locally
 with `./repo.sh format --legal-only --verify`.
 
-### Source-tree sample workflow
+#### Source-tree sample workflow
 
 In the source repository, samples live under:
 
@@ -430,13 +442,13 @@ uv pip install ../../_dist/ovphysx-*.whl
 uv run --no-sync python hello_world.py
 ```
 
-### Runtime library overrides for development
+#### Runtime library overrides for development
 
 When developing locally, you can override runtime loading:
 
 - `OVPHYSX_LIB` to select an ovphysx shared library. Python loads that library directly; native/source-link runs use its directory to find the plugins; schema resources come from the external provider.
 
-### Registering the PhysX USD schemas
+#### Registering the PhysX USD schemas
 
 Applications install `physx-usd-schemas` separately and register both
 resource directories before the first ovstage population call. Python examples
@@ -459,7 +471,7 @@ same call, `ovphysx.newton_schema_root()` in Python. Population drops every
 `newton:*` attribute otherwise, and `PhysX.attach_ovstage()` warns when the
 installed package was not registered before the first population.
 
-### Development mode (`OVPHYSX_LIB`)
+#### Development mode (`OVPHYSX_LIB`)
 
 Development mode is intended for repository workflows and local iteration.
 `OVPHYSX_LIB` points at an ovphysx shared library. In Python wheel workflows,
@@ -473,7 +485,7 @@ separate application-owned provider installation.
 - For raw build-tree layouts, ensure a compatible `plugins/` layout is present relative to the selected library.
 - For source-link sample runs, prefer the installed SDK library so plugin discovery uses `_install/plugins`; install the schema provider separately.
 
-### Dependency download
+#### Dependency download
 
 Dependencies auto-download during build (carb_sdk_plugins, omni_physics_dev, USD, etc.) by invoking packman and building the required PhysX runtime extensions.
 
@@ -484,6 +496,26 @@ see [Physics Schemas](docs/physics_schemas.md#installing-the-external-physx-sche
 Python exposes the session read/write API and retains deprecated tensor bindings;
 the legacy `ovphysx.tensors` compatibility layer is no longer shipped.
 
-### Architecture and deep dives
+#### Architecture and deep dives
 
 See `docs/` for architecture, settings, internal sidecar behavior, and versioning details.
+
+## License
+
+- **Source code** uses the [Apache License 2.0](LICENSE.txt) with the exceptions listed below. The SDK and wheel include this text as `LICENSE-source.txt`.
+- **Native binaries and SDK distributions** use the [NVIDIA Omniverse terms for binaries and SDKs](licenses/LICENSE-binary.txt). The SDK includes this text as `LICENSE.txt` and the wheel includes it as `LICENSE-binary.txt`.
+- **Python wheel distributions** use the [NVIDIA Omniverse terms for wheels](python/LICENSE.txt). The wheel includes this text as `LICENSE.txt`.
+
+[Third-party and separately licensed source notices](THIRD_PARTY_NOTICES.md)
+identify the included components, original copyright holders, and source paths.
+
+| Component or distribution | License and full text |
+|---|---|
+| DLPack header under include/ovphysx/dlpack/ | [Apache License 2.0](tools/internal-licenses/dlpack-LICENSE.txt) |
+| OpenUSD-derived math routines under ovruntime/source/common/ | [Tomorrow Open Source Technology License 1.0](tools/internal-licenses/OpenUSD-LICENSE.txt) |
+| V-HACD code under ovruntime/source/omni.convexdecomposition/plugins/ | [BSD 3-Clause](tools/internal-licenses/vhacd-LICENSE.txt) |
+| Repoman bootstrap files under tools/repoman/, plus repo.sh and repo.bat | [MIT](tools/internal-licenses/repoman-LICENSE.txt) |
+| Packman bootstrap files under tools/packman/ and ovruntime/tools/packman/ | [Apache License 2.0](LICENSE.txt) |
+| Omniverse Extensions dependency | [NVIDIA Omniverse terms](tools/internal-licenses/Omniverse-Extensions-LICENSE.txt) |
+
+See [Security](docs/SECURITY.md) for vulnerability reporting.

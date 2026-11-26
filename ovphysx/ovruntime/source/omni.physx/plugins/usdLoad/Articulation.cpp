@@ -10,6 +10,9 @@
  *
  * @implements REQ-PARSE-UNIFY-001
  * @covers AC-3
+ *
+ * @implements REQ-PARSE-CONSUMER-001
+ * @covers AC-25
  */
 
 #include <carb/Types.h>
@@ -379,23 +382,27 @@ void createLinkHierarchy(AttachedStage& attachedStage,
 void createArticulationLinks(AttachedStage& attachedStage,
                              BodyMap& bodyMap,
                              JointVector& jointVectorIn,
-                             const ArticulationMap& articulationMap,
+                             const ArticulationVector& articulations,
                              const JointPathIndexMap& jointPathIndexMap)
 {
     KeySet articulatedJoints; // vector of joints that belong to articulation, those will be removed from the jointVector
     PhysxArticulationLinkDesc* tempArticulationLinkDesc = nullptr;
-    if (!articulationMap.empty())
+    if (!articulations.empty())
     {
         tempArticulationLinkDesc = ICE_PLACEMENT_NEW(PhysxArticulationLinkDesc)();
     }
 
 
-    // go over the articulation starting points and construct the articulation hierarchy
-    for (ArticulationMap::const_reference& articulationRef : articulationMap)
+    // go over the articulation starting points and construct the articulation hierarchy: the articulation
+    // prims last first, and the descs of one prim, which are consecutive in the list, in list order
+    for (size_t end = articulations.size(); end > 0;)
     {
-        for (size_t i = 0; i < articulationRef.second.size(); i++)
+        size_t begin = end - 1;
+        while (begin > 0 && articulations[begin - 1]->articulationPrim == articulations[begin]->articulationPrim)
+            begin--;
+        for (size_t i = begin; i < end; i++)
         {
-            PhysxArticulationDesc* articulationDesc = articulationRef.second[i];
+            PhysxArticulationDesc* articulationDesc = articulations[i];
             const PhysxJointDesc* rootJointDesc = nullptr;
             JointVector jointVector;
             jointVector.reserve(articulationDesc->articulatedJoints.size());
@@ -521,7 +528,8 @@ void createArticulationLinks(AttachedStage& attachedStage,
                 continue;
 
             // create the articulation itself, the links with joints will be added by further parsing the hierarchy
-            createArticulationObject(attachedStage, articulationRef.first, articulationDesc, articulationId);
+            createArticulationObject(
+                attachedStage, articulationDesc->articulationPrim, articulationDesc, articulationId);
             if (articulationId != kInvalidObjectId)
             {
                 // create top level articulation root link
@@ -535,6 +543,7 @@ void createArticulationLinks(AttachedStage& attachedStage,
                 createLinkHierarchy(attachedStage, parentBodyIt->first, jointVector, bodyMap, articulationId, outId, articulatedJoints, linkPaths, *tempArticulationLinkDesc);
             }
         }
+        end = begin;
     }
 
     if (!articulatedJoints.empty())

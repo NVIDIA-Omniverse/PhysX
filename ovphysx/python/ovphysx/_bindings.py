@@ -38,6 +38,9 @@
 # @implements REQ-PACKAGING-BUILDNUM-001
 # @covers AC-7
 
+# @implements REQ-PYTHON-OVSTAGE-LOAD-001
+# @covers AC-1 AC-2 AC-3 AC-4
+
 """Low-level ctypes bindings for the ovphysx library.
 
 This module handles library loading and defines C structures and function prototypes.
@@ -45,6 +48,7 @@ This module handles library loading and defines C structures and function protot
 
 import ctypes
 import importlib
+import importlib.metadata
 import importlib.util
 import logging
 import os
@@ -276,6 +280,92 @@ def _wheel_lib_path() -> str | None:
     return None
 
 
+_REINSTALL_PINNED_OVSTAGE = "Reinstall the pinned ovstage."
+
+
+def _wheel_ovstage_requirement():
+    """Return this distribution's applicable ovstage requirement, if it declares one.
+
+    A source tree with no installed ovphysx metadata, and a requirement line that
+    does not apply to this environment, both return None so loading continues.
+    """
+    try:
+        declared = importlib.metadata.requires("ovphysx")
+    except importlib.metadata.PackageNotFoundError:
+        return None
+    if not declared:
+        return None
+
+    # Imported here so a metadata-less source tree can load without packaging.
+    from packaging.requirements import InvalidRequirement, Requirement
+
+    for raw in declared:
+        try:
+            requirement = Requirement(raw)
+        except InvalidRequirement:
+            continue
+        if requirement.name != "ovstage":
+            continue
+        if requirement.marker is not None and not requirement.marker.evaluate():
+            continue
+        return requirement
+    return None
+
+
+def _ovstage_pin_error() -> OSError | None:
+    """Return a pin error when the installed ovstage cannot satisfy the wheel.
+
+    The caller raises it before preload and before dlopen. A satisfied pin, or
+    no declared pin, returns None.
+    """
+    requirement = _wheel_ovstage_requirement()
+    if requirement is None:
+        return None
+    try:
+        installed = importlib.metadata.version("ovstage")
+    except importlib.metadata.PackageNotFoundError:
+        return OSError(
+            "ovstage is not installed. "
+            f"This ovphysx package requires {requirement}. {_REINSTALL_PINNED_OVSTAGE}"
+        )
+
+    from packaging.version import InvalidVersion
+
+    try:
+        satisfies = bool(requirement.specifier.contains(installed))
+    except InvalidVersion:
+        satisfies = False
+    if satisfies:
+        return None
+    return OSError(
+        f"ovstage {installed} does not satisfy this ovphysx package's requirement {requirement}. "
+        f"{_REINSTALL_PINNED_OVSTAGE}"
+    )
+
+
+def _load_failure(bundled_error: OSError | None, errors: list[str]) -> OSError:
+    """Build the final load error, keeping a bundled failure the caller can see."""
+    parts: list[str] = []
+    if bundled_error is not None:
+        parts.append(f"Bundled load failed: {bundled_error}")
+    if errors:
+        parts.append("Load attempts:\n  - " + "\n  - ".join(errors))
+    detail = ("\n" + "\n".join(parts)) if parts else ""
+    names_ovstage = bundled_error is not None and "ovstage" in str(bundled_error).casefold()
+    if names_ovstage:
+        message = (
+            "Could not load libovphysx because the bundled library failed to load ovstage. "
+            f"{_REINSTALL_PINNED_OVSTAGE}{detail}"
+        )
+    else:
+        message = (
+            "Could not load libovphysx (bundled or system). Consider installing a wheel that includes the "
+            "native library for your platform, or set OVPHYSX_LIB to the shared library path."
+            f"{detail}"
+        )
+    return OSError(message)
+
+
 def _load_library() -> ctypes.CDLL:
     """Load libovphysx shared library.
 
@@ -293,6 +383,12 @@ def _load_library() -> ctypes.CDLL:
     bundled = _bundled_lib_path()
     wheel_lib = _wheel_lib_path()
     uses_bundled_lib = not lib_env or (wheel_lib is not None and _same_library_path(lib_env, wheel_lib))
+    if uses_bundled_lib:
+        # Refuse a known-bad companion before mapping libovstage or libovphysx.
+        # An external OVPHYSX_LIB is an SDK runtime and is not held to this pin.
+        pin_error = _ovstage_pin_error()
+        if pin_error is not None:
+            raise pin_error
     if lib_env and not uses_bundled_lib:
         # OVPHYSX_LIB selects a complete SDK runtime, not just libovphysx.
         # Keep later ovstage Python loads on that same module directory.
@@ -340,6 +436,7 @@ def _load_library() -> ctypes.CDLL:
             raise OSError(f"Failed to load OVPHYSX_LIB='{env_override}': {e}") from e
 
     # Fall back to the bundled library when OVPHYSX_LIB is not set.
+    bundled_error: OSError | None = None
     if bundled:
         try:
             # Keep ctypes' secure Windows defaults. They include the absolute
@@ -347,6 +444,7 @@ def _load_library() -> ctypes.CDLL:
             # winmode=0 would bypass those registered dependency directories.
             return _NativeLibrary(bundled)
         except OSError as e:
+            bundled_error = e
             _logger.warning("Failed to load bundled library %s: %s; will try fallback paths", bundled, e)
 
     errors: list[str] = []
@@ -359,13 +457,7 @@ def _load_library() -> ctypes.CDLL:
             errors.append(f"{name}: {e}")
             continue
 
-    detail = ""
-    if errors:
-        detail = "\nLoad attempts:\n  - " + "\n  - ".join(errors)
-    raise OSError(
-        "Could not load libovphysx (bundled or system). Consider installing a wheel that includes the "
-        "native library for your platform, or set OVPHYSX_LIB to the shared library path." + detail
-    )
+    raise _load_failure(bundled_error, errors) from bundled_error
 
 
 _lib = _load_library()

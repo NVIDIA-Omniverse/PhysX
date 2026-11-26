@@ -12,6 +12,9 @@ through the ovstage backend (load_usd_with_ovstage).
 # @implements REQ-CAPI-SLEEP-001
 # @covers AC-2
 # @maps_to TEST-CAPI-SLEEP-001
+# @implements REQ-CAPI-SELECT-001
+# @covers AC-2 AC-4 AC-5 AC-6
+# @maps_to TEST-CAPI-SELECT-001
 
 import warnings
 
@@ -394,7 +397,8 @@ def test_selection_rejects_active_scope(physx_sdk):
     """A selected query has no scope: it covers every selected object, sleeping ones included, so a
     selection combined with scope=ACTIVE is rejected rather than quietly widened to ALL (the C
     ovphysx_query_selection cannot express it). read_sync, read_tokens_sync and write_sync share the check. An empty
-    prim_paths list with no pattern is not a selection, so ACTIVE still opens the whole-set ACTIVE query."""
+    prim_paths list with no pattern is refused with ACTIVE as without it, rather than opening the whole-set ACTIVE
+    query. With no selection (prim_paths omitted or None), ACTIVE still opens the whole-set ACTIVE query."""
     stage = attach_usd_with_ovstage(physx_sdk, data_path("boxes_falling_on_groundplane.usda"))
     physx_sdk.step(1.0 / 60.0)
     physx_sdk.wait_all()
@@ -411,7 +415,13 @@ def test_selection_rejects_active_scope(physx_sdk):
         with physx_sdk.write_sync(rigid, "position", scope=active, prim_paths=handles):
             pass
 
-    with physx_sdk.read_sync(rigid, ["position"], scope=active, prim_paths=[]):
+    with pytest.raises(ValueError, match="prim_paths is empty and no pattern is given"):
+        with physx_sdk.read_sync(rigid, ["position"], scope=active, prim_paths=[]):
+            pass
+
+    with physx_sdk.read_sync(rigid, ["position"], scope=active):
+        pass
+    with physx_sdk.read_sync(rigid, ["position"], scope=active, prim_paths=None):
         pass
 
 
@@ -447,6 +457,25 @@ def test_read_empty_pattern_is_rejected(physx_sdk):
 
     with pytest.raises(ValueError, match="pattern must be non-empty"):
         with physx_sdk.read_sync(SimObjectType.RIGID_BODY, ["position"], pattern=""):
+            pass
+
+
+def test_empty_prim_paths_without_pattern_is_rejected(physx_sdk):
+    """An empty prim_paths list with no pattern is a caller error, rejected up front to match the C API (which returns
+    INVALID_ARGUMENT for a selection with neither), not treated as the whole set: a write meant for no body must not
+    open over every body. prim_paths=None is the whole-set request."""
+    attach_usd_with_ovstage(physx_sdk, data_path("boxes_falling_on_groundplane.usda"))
+    physx_sdk.step(1.0 / 60.0)
+    physx_sdk.wait_all()
+    rigid = SimObjectType.RIGID_BODY
+
+    with pytest.raises(ValueError, match="prim_paths is empty and no pattern is given"):
+        physx_sdk.query(rigid, prim_paths=[])
+    with pytest.raises(ValueError, match="prim_paths is empty and no pattern is given"):
+        with physx_sdk.read_sync(rigid, ["linearVelocity"], prim_paths=[]):
+            pass
+    with pytest.raises(ValueError, match="prim_paths is empty and no pattern is given"):
+        with physx_sdk.write_sync(rigid, "linearVelocity", prim_paths=[]):
             pass
 
 

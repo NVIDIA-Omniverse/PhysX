@@ -177,9 +177,12 @@ replaces the deprecated SDF view (`create_sdf_view()` / `ovphysx_create_sdf_view
 ## Cooking Mesh Colliders
 
 Generating a collision approximation from mesh data is called **cooking**, and
-its output is **cooking data**. ovphysx cooks colliders that need it when a stage
-is attached, blocking until the required data is available (from cache or freshly
-computed). To persist cooked results across runs, configure a cooked-collider
+its output is **cooking data**. The attach task waits until the required data is
+available (from cache or freshly computed). Detach runs after earlier tasks and
+does not interrupt attach-time cooking. Destroying the instance also waits for
+a running attach to finish; see the [execution model](../developer_guide.md#execution-model).
+
+To persist cooked results across runs, configure a cooked-collider
 cache directory through `set_global_config(GlobalConfigKey.COOKED_COLLIDER_CACHE_DIRECTORY, ...)` before create — refer to the
 cooked-collider cache (UJITSO) section of the
 [Developer Guide](../developer_guide.md) for details.

@@ -3253,7 +3253,6 @@ TEST_F(TensorBindingCpuTest, CpuOnlyLifecycle_NoCrash) {
         ASSERT_TRUE(wait_task_success(m_handle, step));
     }
 
-    // warmup() runs in CPU mode too: a 1ns step for lazy init, and it disables Fabric sync.
     ovphysx_result_t result = ovphysx_warmup(m_handle);
     EXPECT_EQ(result.status, OVPHYSX_API_SUCCESS) << "warmup should succeed in CPU mode";
 

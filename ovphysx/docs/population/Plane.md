@@ -14,7 +14,7 @@ Infinite plane geometry. With PhysicsCollisionAPI applied it becomes a [PhysX](g
 
 ## What USD population writes
 
-Geometry attributes of a Gprim are published only from the curated list (size, radius, height, axis, points, faceVertexIndices, faceVertexCounts, holeIndices, orientation, doubleSided) and only when the prim carries a shape-consuming API such as PhysicsCollisionAPI. For a Plane that is axis (and doubleSided, which the consumer never reads for a Plane). width, length, extent and normals are never published. A Plane collider is also where the producer derives physxCollision:contactOffset = 0.02 / metersPerUnit when unauthored (see PhysxCollisionAPI).
+Geometry attributes of a Gprim are published only from the curated list (size, radius, height, axis, points, faceVertexIndices, faceVertexCounts, holeIndices, orientation, doubleSided) on shape-consuming APIs such as PhysicsCollisionAPI, direct Gprim children of non-Gprim colliders, and Boundable targets of physics relationships. For a Plane that includes axis; doubleSided is selected for shapes and collider children, not relationship targets alone, and the consumer never reads it for a Plane. width, length, extent and normals are never published. A Plane collider is also where the producer derives physxCollision:contactOffset = 0.02 / metersPerUnit when unauthored (see PhysxCollisionAPI).
 
 ## Columns
 

@@ -257,7 +257,7 @@ class ObjectType(IntEnum):
     """TensorAPI object classification. Mirrors ``ovphysx_object_type_t`` in the legacy C header.
 
     .. deprecated:: 0.6.0
-        Object-type lookup via :meth:`PhysX.get_object_type` is deprecated.
+        ovphysx object-type lookup via :meth:`PhysX.get_object_type` is deprecated; for type-specific reads use :class:`SimObjectType` with :meth:`PhysX.query` and :meth:`PhysX.read`. These do not classify an unknown object.
 
     Returned by :meth:`PhysX.get_object_type`. Standalone UsdPhysics joints are
     ``JOINT``; plugin-registered custom joints are ``CUSTOM_JOINT``; articulation

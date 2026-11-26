@@ -493,15 +493,16 @@ MeshGeometry parseMeshGeometry(ParseContext& ctx, ObjectKey key);
 // merged collider through this. Members are merged in canonical path order whatever
 // order the source resolves the collection in, because the layout feeds the
 // cooked-data hash and order-sensitive cooking. The merged buffers are right-handed,
-// which is what the cooking service assumes for a merged mesh: a face is reversed
-// when the member is authored left-handed or its transform into the collider's frame
-// reflects (negative determinant), keeping each face's first vertex so the
-// triangulator's fan anchor stays where standalone cooking puts it. A member without
-// mesh geometry is ignored; a member whose topology is inconsistent (a face with fewer
-// than three vertices, face counts not summing to its index count, an index outside its
-// points, a hole outside its faces) is skipped with a warning. The source buffers the
-// read registered are released before returning. Returns the number of members merged;
-// zero leaves `out` empty and logs a warning, and the caller emits no shape.
+// which is what the cooking service assumes for a merged mesh. A face is reversed
+// when exactly one of these holds: the member is authored left-handed, or its
+// transform into the collider's frame reflects (negative determinant). The reversal
+// keeps each face's first vertex, so the triangulator's fan anchor stays where
+// standalone cooking puts it. A member without mesh geometry is ignored; a member whose
+// topology is inconsistent (a face with fewer than three vertices, face counts not
+// summing to its index count, an index outside its points, a hole outside its faces)
+// is skipped with a warning. The source buffers the read registered are released
+// before returning. Returns the number of members merged; zero leaves `out` empty and
+// logs a warning, and the caller emits no shape.
 size_t buildMergedMesh(ParseContext& ctx, ObjectKey colliderKey, MergeMeshDesc& out);
 
 // Per-shape-type cooking-API extension readers. These overlay schema-
@@ -643,9 +644,10 @@ void setToDefault(PhysxSurfaceDeformableBodyDesc& desc, const SourceUnits& units
 // `parseCct` produces a `CapsuleCctDesc` for a prim that has
 // `PhysxCharacterControllerAPI` applied. Capsule geometry and world pose
 // are pre-resolved by the walker (USD `UsdGeomCapsule` + the source's
-// world-transform query) and passed in via `CctInfo`; the parser reads the
-// CCT-API-specific attribute (`physxCharacterController:slopeLimit`) and
-// stores the simulation-owner ObjectKey for the consumer to resolve.
+// world-transform query) and passed in via `CctInfo`. The pose includes
+// the GfTransform-decomposed local-to-world rotation (xyzw), not only the translation. The parser
+// reads the CCT-API-specific attribute (`physxCharacterController:slopeLimit`)
+// and stores the simulation-owner ObjectKey for the consumer to resolve.
 //
 // Legacy semantics (mirrors `usdLoad/Cct.cpp::parseCct`):
 //   - `slopeLimit` defaults to `0.0f` when the attribute is not authored.
@@ -661,6 +663,8 @@ struct CctInfo
     float  radius     = 0.1f;
     float  halfHeight = 0.1f;
     carb::Float3 pos   = { 0.0f, 0.0f, 0.0f };
+    // Local-to-world rotation, xyzw. Identity when the prim's world rotation is identity.
+    carb::Float4 rotation = { 0.0f, 0.0f, 0.0f, 1.0f };
     carb::Float3 scale = { 1.0f, 1.0f, 1.0f };
     std::vector<ObjectKey> simulationOwners;
 };

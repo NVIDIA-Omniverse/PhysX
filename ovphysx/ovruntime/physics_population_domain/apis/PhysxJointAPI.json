@@ -31,7 +31,7 @@
       },
       "required": false,
       "parser_default": "FLT_MAX",
-      "absent": "Keep newton:velocityLimit, then FLT_MAX. Values below FLT_MAX override the Newton seed; finite per-axis PhysxJointAxisAPI limits take precedence.",
+      "absent": "Keep newton:velocityLimit, then FLT_MAX. A finite legacy value is a fallback when Newton has no finite limit; finite per-axis PhysxJointAxisAPI limits take precedence over both.",
       "sentinel": "FLT_MAX or inf means no legacy opinion.",
       "units": "linear: length/s; angular: deg/s",
       "conversion": "deg_to_rad",

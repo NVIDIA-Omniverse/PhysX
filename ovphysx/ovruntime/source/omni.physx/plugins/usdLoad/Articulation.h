@@ -17,7 +17,7 @@ namespace usdparser
 void createArticulationLinks(AttachedStage& attachedStage,
                              BodyMap& bodyMap,
                              JointVector& jointVector,
-                             const ArticulationMap& articulationMap,
+                             const ArticulationVector& articulations,
                              const JointPathIndexMap& jointPathIndexMap);
 
 } // namespace usdparser

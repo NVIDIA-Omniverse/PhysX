@@ -64,6 +64,10 @@ namespace omni::physx::usdparser
 {
 class AttachedStage;
 }
+namespace omni::physx
+{
+class RuntimeExecutionScope;
+}
 namespace omni::physics::parse
 {
 class IPhysicsSource;
@@ -146,6 +150,9 @@ struct SourceContext
 };
 
 bool getSourceContext(uint64_t attachHandle, const char* who, SourceContext& out);
+// The same, taking the owner from an admitted scope that leases attachHandle instead of the registry.
+bool getSourceContext(const omni::physx::RuntimeExecutionScope& held, uint64_t attachHandle, const char* who,
+                      SourceContext& out);
 bool getSceneSourceContext(const ::physx::PxScene* scene, const char* who, SourceContext& out);
 
 // Wait out a caller's producer handoff (ovstage's {stream, wait_event}) before its data is read: a nonzero stream is
@@ -916,11 +923,11 @@ bool queryTotalPrimCountLocked(uint64_t query, size_t& outCount);
 bool queryMembershipLocked(uint64_t query, std::unordered_set<ObjectKey, ObjectKey::Hash>& outKeys);
 ovx_path_dictionary_t* queryDictionaryLocked(uint64_t query);
 
-// The query's resolved prim-set selection (ADR-0025), if it was opened with one. Returns true and fills
-// `outKeys` when the query carries a selection; false (leaving `outKeys` untouched) for a whole-set query
+// The query's resolved prim-set selection (ADR-0025), if it was opened with one; null for a whole-set query
 // or an invalid handle. A write reuses this so narrowing the query narrows the write (REQ-READ-SELECT-001
-// AC-4). Defined in OvxPhysicsRead.cpp beside queryTypeScope, where the query state lives.
-bool querySelection(uint64_t query, std::unordered_set<ObjectKey, ObjectKey::Hash>& outKeys);
+// AC-4). The caller holds outputCacheMutex(); the set stays valid only while it does. Defined in
+// OvxPhysicsRead.cpp beside queryTypeScope, where the query state lives.
+const std::unordered_set<ObjectKey, ObjectKey::Hash>* querySelectionLocked(uint64_t query);
 
 // The device buffers a query's operations reuse across steps; see QueryDeviceBuffers.h.
 struct QueryDeviceBuffers;
@@ -949,10 +956,14 @@ uint64_t nextRowsVersion();
 namespace omni::physx::ovx
 {
 // Terminal metadata retirement requires the source dictionary to remain alive.
-// Ordinary scene rebuilds leave read snapshots and their prim lists intact.
+// Ordinary scene rebuilds leave an open read's snapshots and prim lists intact.
+// A parked read is dropped on every call, because the scenes it refills from do not survive it.
 void retireAttachmentReadCaches(omni::physics::AttachHandle attach, bool retireReadMetadata = false);
 // Internal lifecycle diagnostic for retention regressions.
 size_t attachmentReadCacheEntryCount();
+// How many host reads were served by refilling a parked read. A test uses it to tell a refill
+// from a rebuild that happens to be handed the same allocation.
+uint64_t hostReplayCount();
 // Internal lifecycle diagnostic for retention regressions: the scenes holding a cached skin-mesh view.
 size_t skinMeshReadCacheEntryCount();
 // Internal lifecycle diagnostic for reuse regressions: the DirectGPU contact reducers built so far, process-wide.

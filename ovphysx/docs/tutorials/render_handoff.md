@@ -29,13 +29,12 @@ For deformables, read the skinned render mesh with `PhysX.read_sync(SimObjectTyp
 
 - **Tensor handoff (this tutorial).** The viewer never reads the Stage — Rerun
   receives transforms from `PhysX.read_sync` and the sample supplies its own
-  geometry. The sample USD is non-instanced, so the physics population description
-  alone (`physics_population_descs()`) is enough here; for arbitrary content add
-  RENDERING beside it.
+  geometry. The physics population description alone (`physics_population_descs()`)
+  is enough here; add RENDERING for point-instancer prototype geometry.
 - **Shared Stage.** A renderer such as ovrtx draws from the same Stage, so
   populate the physics description with RENDERING beside it. Refer to
   [Populating physics](../ovstage_integration.md#populating-physics-the-physics-population-description)
-  for the full contract, the native-instance caveat, sequencing, and cost.
+  for the full contract, instancing caveats, sequencing, and cost.
 
 ## Prerequisites
 

@@ -4,6 +4,9 @@
 # @implements REQ-PACKAGING-BUILDNUM-001
 # @covers AC-7
 
+# @implements REQ-PYTHON-OVSTAGE-LOAD-001
+# @covers AC-1 AC-2 AC-3 AC-4
+
 """Tests for internal _bindings module.
 
 Covers low-level ctypes bindings, library loading helpers, and the invalid-handle
@@ -13,6 +16,7 @@ Enum value coverage (TensorType, ApiStatus, LogLevel, BindingPrimMode)
 is handled by test_types_sync.py and test_module_exports.py.
 """
 
+import importlib.metadata
 import os
 import subprocess
 import sys
@@ -120,6 +124,45 @@ def test_bundled_lib_path():
         assert len(path) > 0
 
 
+def _no_installed_ovphysx_metadata(_name):
+    raise importlib.metadata.PackageNotFoundError
+
+
+def _prepare_wheel_load(monkeypatch, tmp_path, bindings, native):
+    """Point _load_library at a fake wheel library and record the native load."""
+    library_name = bindings._platform_lib_names()[0]
+    wheel_path = str(tmp_path / "ovphysx" / "lib" / library_name)
+    monkeypatch.delenv("OVPHYSX_LIB", raising=False)
+    monkeypatch.setattr(bindings, "_bundled_lib_path", lambda: wheel_path)
+    monkeypatch.setattr(bindings, "_wheel_lib_path", lambda: wheel_path)
+    monkeypatch.setattr(bindings, "_preload_ovstage_runtime_deps", lambda: None)
+    monkeypatch.setattr(bindings, "_preload_windows_cpp_runtime", lambda: None)
+    monkeypatch.setattr(bindings, "_add_dll_directory", lambda _path: None)
+    monkeypatch.setattr(bindings, "_prefer_ovstage_runtime_dir", lambda _path: None)
+    monkeypatch.setattr(bindings, "_ovstage_bin_dir", lambda _pkg_dir: str(tmp_path))
+    monkeypatch.setattr(bindings, "_NativeLibrary", native)
+    return wheel_path
+
+
+def _declare_ovstage(monkeypatch, requirement, installed):
+    """Stub distribution metadata for the ovphysx ovstage pin."""
+
+    def requires(name):
+        if name == "ovphysx":
+            return [requirement] if requirement is not None else []
+        raise importlib.metadata.PackageNotFoundError
+
+    def version(name):
+        if name == "ovstage":
+            if installed is None:
+                raise importlib.metadata.PackageNotFoundError
+            return installed
+        raise importlib.metadata.PackageNotFoundError
+
+    monkeypatch.setattr(importlib.metadata, "requires", requires)
+    monkeypatch.setattr(importlib.metadata, "version", version)
+
+
 def test_load_library_preserves_wheel_dependencies_for_bundled_override(monkeypatch, tmp_path):
     from ovphysx import _bindings
 
@@ -127,6 +170,7 @@ def test_load_library_preserves_wheel_dependencies_for_bundled_override(monkeypa
     loaded_library = object()
     preload_calls = []
 
+    monkeypatch.setattr(importlib.metadata, "requires", _no_installed_ovphysx_metadata)
     monkeypatch.setenv("OVPHYSX_LIB", wheel_path)
     monkeypatch.setattr(_bindings, "_bundled_lib_path", lambda: wheel_path)
     monkeypatch.setattr(_bindings, "_wheel_lib_path", lambda: wheel_path)
@@ -169,6 +213,143 @@ def test_load_library_keeps_external_override_isolated(monkeypatch, tmp_path):
     if sys.platform == "win32":
         expected_dirs.append(ovstage_bin)
     assert preferred_runtime_dirs == expected_dirs
+
+
+def test_load_library_rejects_mismatched_ovstage_pin(monkeypatch, tmp_path):
+    from ovphysx import _bindings
+
+    loaded = []
+    preloaded = []
+    _prepare_wheel_load(monkeypatch, tmp_path, _bindings, lambda path: loaded.append(path))
+    monkeypatch.setattr(_bindings, "_preload_ovstage_runtime_deps", lambda: preloaded.append(True))
+    _declare_ovstage(monkeypatch, "ovstage==0.4.0.20", "0.4.0.10")
+
+    with pytest.raises(OSError, match="Reinstall the pinned ovstage") as exc_info:
+        _bindings._load_library()
+
+    message = str(exc_info.value)
+    assert "ovstage 0.4.0.10" in message
+    assert "ovstage==0.4.0.20" in message
+    assert loaded == []
+    assert preloaded == []
+
+
+def test_load_library_rejects_missing_ovstage(monkeypatch, tmp_path):
+    from ovphysx import _bindings
+
+    loaded = []
+    preloaded = []
+    _prepare_wheel_load(monkeypatch, tmp_path, _bindings, lambda path: loaded.append(path))
+    monkeypatch.setattr(_bindings, "_preload_ovstage_runtime_deps", lambda: preloaded.append(True))
+    _declare_ovstage(monkeypatch, "ovstage==0.4.0.20", None)
+
+    with pytest.raises(OSError, match="Reinstall the pinned ovstage") as exc_info:
+        _bindings._load_library()
+
+    message = str(exc_info.value)
+    assert "ovstage is not installed" in message
+    assert "ovstage==0.4.0.20" in message
+    assert loaded == []
+    assert preloaded == []
+
+
+def test_load_library_accepts_matching_ovstage_pin(monkeypatch, tmp_path):
+    from ovphysx import _bindings
+
+    loaded_library = object()
+    loaded = []
+
+    def load(path):
+        loaded.append(path)
+        return loaded_library
+
+    _prepare_wheel_load(monkeypatch, tmp_path, _bindings, load)
+    _declare_ovstage(monkeypatch, "ovstage==0.4.0.20", "0.4.0.20")
+
+    assert _bindings._load_library() is loaded_library
+    assert loaded
+
+
+def test_load_library_continues_without_ovphysx_metadata(monkeypatch, tmp_path):
+    from ovphysx import _bindings
+
+    loaded_library = object()
+    _prepare_wheel_load(monkeypatch, tmp_path, _bindings, lambda _path: loaded_library)
+    monkeypatch.setattr(importlib.metadata, "requires", _no_installed_ovphysx_metadata)
+
+    assert _bindings._load_library() is loaded_library
+
+
+@pytest.mark.parametrize(
+    "requirement",
+    [
+        "packaging>=20",
+        'ovstage==0.4.0.20; sys_platform == "nonexistent"',
+    ],
+)
+def test_load_library_skips_inapplicable_ovstage_requirement(monkeypatch, tmp_path, requirement):
+    from ovphysx import _bindings
+
+    loaded_library = object()
+    _prepare_wheel_load(monkeypatch, tmp_path, _bindings, lambda _path: loaded_library)
+    _declare_ovstage(monkeypatch, requirement, "0.4.0.10")
+
+    assert _bindings._load_library() is loaded_library
+
+
+def test_load_library_applies_pin_when_override_names_wheel_library(monkeypatch, tmp_path):
+    from ovphysx import _bindings
+
+    loaded = []
+    wheel_path = _prepare_wheel_load(monkeypatch, tmp_path, _bindings, lambda path: loaded.append(path))
+    monkeypatch.setenv("OVPHYSX_LIB", wheel_path)
+    _declare_ovstage(monkeypatch, "ovstage==0.4.0.20", "0.4.0.10")
+
+    with pytest.raises(OSError, match="Reinstall the pinned ovstage"):
+        _bindings._load_library()
+
+    assert loaded == []
+
+
+def test_load_library_ignores_wheel_pin_for_external_override(monkeypatch, tmp_path):
+    from ovphysx import _bindings
+
+    loaded_library = object()
+    _prepare_wheel_load(monkeypatch, tmp_path, _bindings, lambda _path: loaded_library)
+    monkeypatch.setenv("OVPHYSX_LIB", str(tmp_path / "sdk" / _bindings._platform_lib_names()[0]))
+    _declare_ovstage(monkeypatch, "ovstage==0.4.0.20", "0.4.0.10")
+
+    assert _bindings._load_library() is loaded_library
+
+
+@pytest.mark.parametrize(
+    "failure, expects_reinstall",
+    [
+        ("undefined symbol: ovstage_instancing_get_instance_roots_batch", True),
+        ("file too short", False),
+    ],
+)
+def test_load_library_reports_bundled_failure(monkeypatch, tmp_path, failure, expects_reinstall):
+    from ovphysx import _bindings
+
+    def fail(_path):
+        raise OSError(failure)
+
+    _prepare_wheel_load(monkeypatch, tmp_path, _bindings, fail)
+    _declare_ovstage(monkeypatch, "ovstage==0.4.0.20", "0.4.0.20")
+
+    with pytest.raises(OSError) as exc_info:
+        _bindings._load_library()
+
+    message = str(exc_info.value)
+    assert f"Bundled load failed: {failure}" in message
+    if expects_reinstall:
+        assert "Reinstall the pinned ovstage" in message
+        assert "set OVPHYSX_LIB" not in message
+        assert isinstance(exc_info.value.__cause__, OSError)
+    else:
+        assert "set OVPHYSX_LIB" in message
+        assert "Reinstall the pinned ovstage" not in message
 
 
 @pytest.mark.parametrize("missing_symbol,native_version", [

@@ -722,6 +722,57 @@ struct HeldReadBuffer
     bool settled = true;
 };
 
+// A host column kept with its query and refilled in place on the next read of the same tokens and rows.
+// Device columns already park this way (QueryDeviceBuffers). A CPU read's columns are ordinary vectors,
+// rebuilt (prim list, tensors, view) on every call. The refill still gathers: a revolute DOF is scaled
+// and signed, so the parked memory is only storage until getDofStateColumnsOvStage / getRootStateColumnsOvStage
+// writes the post-step values into it. The parked groups keep their prim lists, so a replay hands out the
+// same valid lists; see ovxReleaseGroup.
+struct HostReplayColumn
+{
+    size_t groupIndex = 0;
+    omni::physx::tensors::BaseArticulationView::DofStateQuantity dof =
+        omni::physx::tensors::BaseArticulationView::DofStateQuantity::eNone;
+    omni::physx::tensors::BaseArticulationView::RootStateQuantity root =
+        omni::physx::tensors::BaseArticulationView::RootStateQuantity::eNone;
+    uint32_t width = 1;
+};
+
+struct HostReplayScene
+{
+    enum class Kind : uint8_t
+    {
+        kDofState,
+        kRootState
+    };
+    Kind kind = Kind::kDofState;
+    PxScene* scene = nullptr;
+    uint64_t viewGeneration = 0;
+    // Joint records: the cache version they were packed from. A mismatch means the DOF list moved.
+    uint64_t recsVersion = 0;
+    bool selected = false;
+    uint32_t numRows = 0;
+    std::vector<uint32_t> rootRows;
+    std::vector<HostReplayColumn> columns;
+};
+
+struct HostReplay
+{
+    // Set before the read is published. While set, releasing a group keeps its prim list; only the end
+    // of the session or of its park destroys the lists.
+    bool valid = false;
+    // Set when this read emitted a column the refill does not know how to refresh. The whole read
+    // stays on the rebuild path; a partial refill would publish a stale column next to a fresh one.
+    bool disqualified = false;
+    // True when every attribute was named by token (string.ptr == null). A string request rebuilds.
+    bool tokenKeyed = false;
+    bool hasSummary = false;
+    uint64_t recordVersion = 0;
+    size_t totalPrimCount = 0;
+    std::vector<ovx_token_t> tokens;
+    std::vector<HostReplayScene> scenes;
+};
+
 struct ReadSession
 {
     // The attach this read was built against; see QueryState::attach. Release destroys prim lists
@@ -734,8 +785,11 @@ struct ReadSession
     std::vector<OvxReadAttributeResult> attributeResults;
     std::unordered_map<std::string, size_t> attributeIndices;
 
+    // An omission also takes the read off the replay path: the omitted scene emitted no group, so a
+    // refill would keep publishing its absence after the scene becomes ready.
     void omit(const std::string& name, uint32_t reason)
     {
+        disqualifyReplay();
         const auto found = attributeIndices.find(name);
         if (found != attributeIndices.end())
             attributeResults[found->second].omissionReasons |= reason;
@@ -743,12 +797,14 @@ struct ReadSession
 
     void omit(const std::vector<std::string>& names, uint32_t reason)
     {
+        disqualifyReplay();
         for (const std::string& name : names)
             omit(name, reason);
     }
 
     void omitAll(uint32_t reason)
     {
+        disqualifyReplay();
         for (OvxReadAttributeResult& result : attributeResults)
             if (result.attribute != OVX_INVALID_TOKEN)
                 result.omissionReasons |= reason;
@@ -804,6 +860,15 @@ struct ReadSession
     // The scenes the read held rows in, on the host or the device, which the query keeps for its next read's host
     // wait (readWaitsOnHost).
     std::vector<PxScene*> scenes;
+    // Armed by the CPU joint-state and root-state builders, committed once the read's groups are all
+    // covered. Release parks the session on the query; the next read refills `scenes` in place.
+    HostReplay hostReplay;
+
+    void disqualifyReplay()
+    {
+        hostReplay.disqualified = true;
+        hostReplay.scenes.clear();
+    }
 
     void noteScene(PxScene* scene)
     {
@@ -1405,6 +1470,11 @@ struct QueryState
     mutable uint64_t readScenesRecordVersion = 0;
     mutable bool readScenesKnown = false;
 
+    // The last released host read of this query, refilled instead of rebuilt when the next read names
+    // the same tokens. One is enough: a second open read rebuilds, and its release replaces this.
+    // Kept as its g_reads node, so parking and replaying neither allocate nor move the session.
+    mutable std::unordered_map<uint64_t, ReadSession>::node_type parkedHost;
+
     // A selected query's joints per scene, packed by its reads (SelectedJointRows).
     mutable std::unordered_map<const PxScene*, SelectedJointRows> selectedJoints;
 };
@@ -1632,6 +1702,21 @@ void rollbackGroups(ReadSession& s, size_t firstGroup)
         }
     }
     s.groups.resize(firstGroup);
+}
+
+// Ends every prim-list claim the session still holds. Destroys each list once through `s.dict` when
+// `dictLive`; otherwise only forgets them, because the dictionary may already be gone.
+void endSessionLists(ReadSession& s, bool dictLive)
+{
+    if (dictLive && s.dict)
+    {
+        for (const std::pair<const ovx_primpath_list_t, uint32_t>& entry : s.listRefs)
+            if (entry.first != OVX_INVALID_PRIMPATH_LIST && entry.second > 0)
+                ovx_path_dictionary_destroy_path_list(s.dict, entry.first);
+    }
+    s.listRefs.clear();
+    for (GroupStore& group : s.groups)
+        group.list = OVX_INVALID_PRIMPATH_LIST;
 }
 
 // An array group over MANY prims: one tensor per prim in ONE group, which is ovstage's array shape
@@ -6226,6 +6311,7 @@ bool buildArticulationRoot(ReadSession& s, IPhysicsSource& source, PxScene* scen
     // other columns of its own cohort. Handing a cohort the scene-wide list would publish the wrong
     // prim identity against the right values.
     ovx_primpath_list_t sharedPrimList = OVX_INVALID_PRIMPATH_LIST;
+    const size_t groupsBefore = s.groups.size();
     for (PendingArticulationRootGroup& item : pending)
     {
         ArticulationCohort* const cohort = item.cohortIndex >= 0 ? &cohorts[item.cohortIndex] : nullptr;
@@ -6243,6 +6329,52 @@ bool buildArticulationRoot(ReadSession& s, IPhysicsSource& source, PxScene* scen
             failArticulationRootBackend(s, rootCountForLog, "path-list construction failed");
             return false;
         }
+    }
+    // A CPU read whose every column is root state refills those columns next time. A descriptor, a
+    // per-cohort column, or a device column stays on the rebuild path. So does an ACTIVE read: its rows
+    // are the awake subset, which a sleep change moves without bumping any version the refill checks.
+    bool rootReplay = !gpu && scope == omni::physx::kOvxAll && !s.hostReplay.disqualified && !pending.empty() &&
+                      outputCount > 0 && rows &&
+                      rows->size() >= outputCount && s.groups.size() == groupsBefore + pending.size();
+    if (rootReplay)
+    {
+        for (const RequestedArticulationColumn& req : requested)
+        {
+            if (!req.row || req.row->perCohort || req.row->hostOnly ||
+                req.row->rootState == omni::physx::tensors::BaseArticulationView::RootStateQuantity::eNone)
+            {
+                rootReplay = false;
+                break;
+            }
+        }
+    }
+    if (rootReplay)
+    {
+        HostReplayScene part;
+        part.kind = HostReplayScene::Kind::kRootState;
+        part.scene = scene;
+        part.viewGeneration = binding.generation;
+        part.numRows = outputCount;
+        part.rootRows.assign(rows->begin(), rows->begin() + outputCount);
+        part.columns.resize(pending.size());
+        for (size_t i = 0; i < pending.size(); ++i)
+        {
+            const ArticulationRootAttributeRow* row = findArticulationRootAttribute(pending[i].token);
+            if (!row)
+            {
+                rootReplay = false;
+                break;
+            }
+            part.columns[i].groupIndex = groupsBefore + i;
+            part.columns[i].root = row->rootState;
+            part.columns[i].width = static_cast<uint32_t>(pending[i].width);
+        }
+        if (rootReplay)
+            s.hostReplay.scenes.push_back(std::move(part));
+    }
+    if (!rootReplay && s.groups.size() != groupsBefore)
+    {
+        s.disqualifyReplay();
     }
     return true;
 }
@@ -6291,6 +6423,7 @@ void buildArticulationRootGroups(
             // published. Device buffers stay with the read and are released by ovxReleaseRead; the
             // path lists go with their groups. None of it is reachable -- the read ends terminally.
             rollbackGroups(s, firstRootGroup);
+            s.disqualifyReplay();
             return;
         }
     }
@@ -6364,7 +6497,8 @@ SelectedJointRows packSelectedJoints(const KeySelection& selection,
 // kJointAttributes, which gather the (joint-prim, enabled-axis) subset directly into the output, with no
 // intermediate dense [numArti x maxDofs] buffer. One fixed group per attribute, one row per DOF (ADR-0059).
 // Returns false if the backend path is unavailable.
-bool buildJointState(ReadSession& s, IPhysicsSource& source, PxScene* scene, const std::vector<std::string>& names)
+bool buildJointState(
+    ReadSession& s, IPhysicsSource& source, PxScene* scene, uint32_t scope, const std::vector<std::string>& names)
 {
     InternalScene* internalScene = internalSceneOf(scene);
     if (!internalScene)
@@ -6671,6 +6805,12 @@ bool buildJointState(ReadSession& s, IPhysicsSource& source, PxScene* scene, con
     bool ok = true;
     // Every attribute's group covers the same rows, so they share one prim list.
     ovx_primpath_list_t rowList = OVX_INVALID_PRIMPATH_LIST;
+    const size_t groupsBefore = s.groups.size();
+    // A CPU read of only DOF-state columns can refill those columns next time. Anything else this
+    // scene emits (a property, a projected force, a device column) drops the query off that path, and
+    // so does an ACTIVE read, as for root state.
+    bool sceneReplayable = !gpu && scope == omni::physx::kOvxAll && !s.hostReplay.disqualified;
+    std::vector<omni::physx::tensors::BaseArticulationView::DofStateQuantity> replayQuantities;
     for (size_t nameIdx = 0; nameIdx < jointNames.size(); ++nameIdx)
     {
         const std::string& name = jointNames[nameIdx];
@@ -6729,6 +6869,8 @@ bool buildJointState(ReadSession& s, IPhysicsSource& source, PxScene* scene, con
                 // row is null, so the branch above took that case.
                 hostOut = std::move(stateFloats[nameIdx]);
                 got = true;
+                if (sceneReplayable)
+                    replayQuantities.push_back(row->stateQuantity);
             }
             else
             {
@@ -6774,6 +6916,33 @@ bool buildJointState(ReadSession& s, IPhysicsSource& source, PxScene* scene, con
             ok = false;
             break;
         }
+        // The state branch recorded a quantity. Every other column this scene published cannot be
+        // refilled from the DOF-state gather, so the read rebuilds next time.
+        if (sceneReplayable && replayQuantities.size() != s.groups.size() - groupsBefore)
+            sceneReplayable = false;
+    }
+    if (ok && sceneReplayable && !replayQuantities.empty() &&
+        s.groups.size() == groupsBefore + replayQuantities.size())
+    {
+        HostReplayScene part;
+        part.kind = HostReplayScene::Kind::kDofState;
+        part.scene = scene;
+        part.viewGeneration = viewGeneration;
+        part.recsVersion = s.selection.active() ? selected->sourceVersion : recsVersion;
+        part.selected = s.selection.active();
+        part.numRows = numOut;
+        part.columns.resize(replayQuantities.size());
+        for (size_t i = 0; i < replayQuantities.size(); ++i)
+        {
+            part.columns[i].groupIndex = groupsBefore + i;
+            part.columns[i].dof = replayQuantities[i];
+            part.columns[i].width = 1;
+        }
+        s.hostReplay.scenes.push_back(std::move(part));
+    }
+    else if (s.groups.size() != groupsBefore)
+    {
+        s.disqualifyReplay();
     }
     // Both superset views are backend-owned and outlive the read; nothing to release here.
     return ok;
@@ -7023,7 +7192,7 @@ bool buildLinkIncomingJointForce(ReadSession& s,
 }
 
 void buildJointStateGroups(ReadSession& s,
-                           IPhysicsSource& source, AttachedStage& as,
+                           IPhysicsSource& source, AttachedStage& as, uint32_t scope,
                            const std::vector<std::string>& names)
 {
     ArticulationReadCache& cache = g_articulationReadCaches[as.getAttachHandle()];
@@ -7049,9 +7218,10 @@ void buildJointStateGroups(ReadSession& s,
     const size_t firstJointGroup = s.groups.size();
     for (PxScene* scene : scenes)
     {
-        if (!buildJointState(s, source, scene, names))
+        if (!buildJointState(s, source, scene, scope, names))
         {
             rollbackGroups(s, firstJointGroup);
+            s.disqualifyReplay();
             s.backendFailed = true;
             return;
         }
@@ -9681,6 +9851,14 @@ struct ParticleReadCacheEntry
 };
 std::unordered_map<const PxScene*, ParticleReadCacheEntry> g_particleReadCache;
 
+// Whether `ps` belongs to `scene`: through its parent system's owning scene, which a runtime enable of the
+// system does not change (the system's actor leaves and re-enters the PxScene, but the set stays the scene's).
+bool particleSetInScene(const InternalParticleSet* ps, const PxScene* scene)
+{
+    const InternalPbdParticleSystem* system = ps->mParentParticleSystem;
+    return system && system->mPS && system->mPhysXScene && system->mPhysXScene->getScene() == scene;
+}
+
 // Every particle set in `sc` that can actually serve, in a stable order.
 //
 // A set still pending its first upload IS included, with its device pointers like any other. The
@@ -9727,9 +9905,11 @@ void collectParticleEntries(InternalScene* sc,
         // retained for cache revalidation: resize can make a zero-particle set nonempty again.
 
         // Scene identity through the parent system, the same route the per-set CUDA context is
-        // resolved by: a particle set has no scene of its own.
-        PxPBDParticleSystem* pxPs = ps->mParentParticleSystem ? ps->mParentParticleSystem->mPS : nullptr;
-        if (!pxPs || pxPs->getScene() != sc->getScene())
+        // resolved by: a particle set has no scene of its own. The system's owning scene, not its
+        // PxPBDParticleSystem::getScene(): disabling a system removes its actor from the scene, which
+        // would drop its sets from a cached view that nothing invalidates (NVBug 7083790). Whether the
+        // system is enabled is a live check at the emit, like mEnabled of the set.
+        if (!particleSetInScene(ps, sc->getScene()))
             continue;
 
         if (ps->mNumParticles == 0 || !ps->mParticleBuffer)
@@ -9900,8 +10080,8 @@ void buildParticleGroups(ReadSession& s,
                 if (particleRecord.mType != ePTParticleSet || !particleRecord.mInternalPtr)
                     continue;
                 const InternalParticleSet* set = reinterpret_cast<InternalParticleSet*>(particleRecord.mInternalPtr);
-                const PxPBDParticleSystem* system = set->mParentParticleSystem ? set->mParentParticleSystem->mPS : nullptr;
-                if (!system || system->getScene() != scene || !s.selection.admits(set->mKey) || set->mNumParticles == 0)
+                if (!particleSetInScene(set, scene) || !set->mParentParticleSystem->mEnabled ||
+                    !s.selection.admits(set->mKey) || set->mNumParticles == 0)
                     continue;
                 if (!set->mEnabled || !scene->getCudaContextManager() ||
                     !scene->getCudaContextManager()->getCudaContext())
@@ -10166,10 +10346,11 @@ void buildParticleGroups(ReadSession& s,
         for (PxU32 i = 0; i < numSets; ++i)
         {
             const InternalParticleSet* ps = ce.sets[i];
-            // mEnabled and mParticleBuffer only -- both flip at runtime without retiring the record.
-            // Non-nullness is guaranteed at build by collectParticleEntries, so checking it here
-            // would imply a case that cannot happen.
-            if (!ps->mEnabled || !ps->mParticleBuffer)
+            // The set's and its system's mEnabled, and mParticleBuffer -- all flip at runtime without
+            // retiring the record. Non-nullness of the parent system is guaranteed at build by
+            // collectParticleEntries (particleSetInScene), so checking it here would imply a case
+            // that cannot happen.
+            if (!ps->mEnabled || !ps->mParentParticleSystem->mEnabled || !ps->mParticleBuffer)
                 continue;
             if (s.selection.active() && !s.selection.admits(ce.keys[i]))
                 continue; // prim-set selection: emit only admitted particle sets (gather stays full)
@@ -11943,7 +12124,7 @@ void buildGroups(ReadSession& s,
         buildArticulationLinkGroups(s, source, as, scope, requested);
         break;
     case kOvxArticulationJoint:
-        buildJointStateGroups(s, source, as, requested);
+        buildJointStateGroups(s, source, as, scope, requested);
         break;
     case kOvxArticulation:
         buildArticulationRootGroups(s, source, as, scope, requested);
@@ -12738,6 +12919,13 @@ size_t attachmentReadCacheEntryCount()
     return sInstancedSets.size() + g_articulationReadCaches.size();
 }
 
+std::atomic<uint64_t> g_hostReplayCount{ 0 };
+
+uint64_t hostReplayCount()
+{
+    return g_hostReplayCount.load(std::memory_order_relaxed);
+}
+
 size_t skinMeshReadCacheEntryCount()
 {
     std::lock_guard<carb::tasking::RecursiveMutexWrapper> lock(outputCacheMutex());
@@ -12755,6 +12943,17 @@ void retireAttachmentReadCaches(AttachHandle attach, bool retireReadMetadata)
     std::lock_guard<carb::tasking::RecursiveMutexWrapper> lock(omni::physx::ovx::outputCacheMutex());
     sInstancedSets.erase(attach);
     g_articulationReadCaches.erase(attach);
+    // A nonterminal release frees this attach's scenes and keeps its queries. A parked read refills
+    // through those scenes, so it is dropped here, while the dictionary is still alive. An open read's
+    // lists and columns stay: only terminal retirement ends those.
+    for (std::pair<const uint64_t, QueryState>& entry : g_queries)
+    {
+        QueryState& query = entry.second;
+        if (query.parkedHost.empty() || query.parkedHost.mapped().attach != attach)
+            continue;
+        endSessionLists(query.parkedHost.mapped(), true);
+        query.parkedHost = std::unordered_map<uint64_t, ReadSession>::node_type();
+    }
     if (!retireReadMetadata)
         return;
     // Terminal retirement still owns the source dictionary, including lists of
@@ -12765,15 +12964,7 @@ void retireAttachmentReadCaches(AttachHandle attach, bool retireReadMetadata)
         ReadSession& session = entry.second;
         if (session.attach != attach)
             continue;
-        if (session.dict)
-        {
-            for (const std::pair<const ovx_primpath_list_t, uint32_t>& list : session.listRefs)
-                if (list.first != OVX_INVALID_PRIMPATH_LIST && list.second > 0)
-                    ovx_path_dictionary_destroy_path_list(session.dict, list.first);
-        }
-        session.listRefs.clear();
-        for (GroupStore& group : session.groups)
-            group.list = OVX_INVALID_PRIMPATH_LIST;
+        endSessionLists(session, true);
         session.dict = nullptr;
     }
 }
@@ -12840,7 +13031,8 @@ void ovxDebugRenderForget(uint64_t instanceId)
     debug_render::applyStored(state);
 }
 
-static bool releaseReadSession(ReadSession& s);
+// attachHeld: the caller's execution scope leases s.attach's published owner.
+static bool releaseReadSession(ReadSession& s, bool attachHeld = false);
 
 static std::vector<std::string> attrNamesForQuery(const QueryState& q)
 {
@@ -12855,6 +13047,19 @@ static std::vector<std::string> attrNamesForQuery(const QueryState& q)
                 names.emplace_back(array.token);
     }
     return names;
+}
+
+// attrNamesForQuery depends only on the type and whether a contact filter is set, so each answer is built once.
+static const std::vector<std::string>& readableNamesForQuery(const QueryState& q)
+{
+    static std::mutex mutex;
+    static std::map<std::pair<uint32_t, bool>, std::vector<std::string>> cache;
+    const std::pair<uint32_t, bool> key{ q.type, q.contactSpec && q.contactSpec->filterCount };
+    std::lock_guard<std::mutex> lock(mutex);
+    auto it = cache.find(key);
+    if (it == cache.end())
+        it = cache.emplace(key, attrNamesForQuery(q)).first;
+    return it->second;
 }
 
 static bool fillQuerySummary(QueryState& q, AttachedStage& stage, ovstage_query_result_t& summary,
@@ -13998,6 +14203,232 @@ bool readWaitsOnHost(OvxOutputQueryHandle query,
 }
 } // namespace
 
+namespace
+{
+bool attachIsLive(uint64_t attach)
+{
+    UsdLoad* const usdLoad = UsdLoad::getUsdLoad();
+    return usdLoad && attach != UsdLoad::kNoAttachHandle && usdLoad->getAttachedStageByHandle(attach) != nullptr;
+}
+
+void dropParkedHost(const QueryState& q)
+{
+    if (q.parkedHost.empty())
+        return;
+    ReadSession& parked = q.parkedHost.mapped();
+    endSessionLists(parked, attachIsLive(parked.attach));
+    q.parkedHost = std::unordered_map<uint64_t, ReadSession>::node_type();
+}
+
+// Moves a finished host read out of g_reads onto its query. Its prim lists stay allocated, whether or
+// not the caller released the groups (ovxReleaseGroup keeps them on a replayable read), and the next read
+// of the same tokens refills the columns and hands the same groups out. The park owns the lists from
+// here: dropParkedHost, terminal retirement, a nonterminal physics-object release, or the
+// replayed read's own release destroys them. False
+// leaves the read in g_reads for the caller to release.
+bool parkHostRead(std::unordered_map<uint64_t, ReadSession>::iterator read, const RuntimeExecutionScope& execution)
+{
+    const ReadSession& s = read->second;
+    if (!s.hostReplay.valid || s.queryId == 0 || s.backendFailed || s.refused || s.captured || !s.dict)
+        return false;
+    if (!s.deviceAllocs.empty() || !s.held.empty() || s.groups.empty())
+        return false;
+    for (const GroupStore& group : s.groups)
+        if (group.list == OVX_INVALID_PRIMPATH_LIST)
+            return false;
+    if (!execution.holdsPublished(s.attach) && !attachIsLive(s.attach))
+        return false;
+    const std::unordered_map<uint64_t, QueryState>::iterator it = g_queries.find(s.queryId);
+    if (it == g_queries.end() || it->second.attach != s.attach)
+        return false;
+    dropParkedHost(it->second);
+    it->second.parkedHost = g_reads.extract(read);
+    return true;
+}
+
+// Writes post-step values into the parked columns. False when the view or the rows have moved; the
+// caller drops the park and rebuilds.
+bool refreshParkedHost(const QueryState& q, ReadSession& parked)
+{
+    omni::physx::tensors::SimulationBackend* const backend = omni::physx::tensors::GetSimulationBackend();
+    if (!backend)
+        return false;
+    for (const HostReplayScene& part : parked.hostReplay.scenes)
+    {
+        if (part.columns.empty() || part.columns.size() > 8 || !part.scene)
+            return false;
+        uint64_t generation = 0;
+        omni::physx::tensors::CpuSimulationView* const view = backend->acquireCpuSceneView(part.scene, &generation);
+        if (!view || generation != part.viewGeneration)
+            return false;
+        const std::unordered_map<const PxArticulationReducedCoordinate*, PxU32>* rowMap = nullptr;
+        const std::vector<omni::physx::tensors::ArticulationEntry>* entries = nullptr;
+        omni::physx::tensors::CpuArticulationView* const cpuView = view->supersetArticulationView(&rowMap, &entries);
+        if (!cpuView)
+            return false;
+
+        bool got = false;
+        if (part.kind == HostReplayScene::Kind::kDofState)
+        {
+            const omni::physx::tensors::ArticulationDofOvStageRecord* recs = nullptr;
+            if (part.selected)
+            {
+                const std::unordered_map<const PxScene*, SelectedJointRows>::const_iterator sel =
+                    q.selectedJoints.find(part.scene);
+                if (sel == q.selectedJoints.end() || sel->second.sourceVersion != part.recsVersion ||
+                    sel->second.sourceGeneration != part.viewGeneration || sel->second.recs.size() != part.numRows)
+                    return false;
+                ArticulationReadCacheEntry* const cache = omni::physx::ovx::articulationCacheEntry(part.scene);
+                if (!cache || cache->recsVersion != part.recsVersion)
+                    return false;
+                recs = sel->second.recs.data();
+            }
+            else
+            {
+                ArticulationReadCacheEntry* const cache = omni::physx::ovx::articulationCacheEntry(part.scene);
+                if (!cache || cache->recsVersion != part.recsVersion || cache->recs.size() != part.numRows)
+                    return false;
+                recs = cache->recs.data();
+            }
+            omni::physics::tensors::TensorDesc descs[8] = {};
+            omni::physx::tensors::BaseArticulationView::DofStateColumn columns[8];
+            for (size_t i = 0; i < part.columns.size(); ++i)
+            {
+                const HostReplayColumn& col = part.columns[i];
+                if (col.groupIndex >= parked.groups.size())
+                    return false;
+                GroupStore& group = parked.groups[col.groupIndex];
+                if (group.floats.size() != part.numRows || !group.floats.data())
+                    return false;
+                omni::physics::tensors::TensorDesc& desc = descs[i];
+                desc.device = -1;
+                desc.dtype = omni::physics::tensors::TensorDataType::eFloat32;
+                desc.numDims = 1;
+                desc.dims[0] = part.numRows;
+                desc.data = group.floats.data();
+                columns[i].quantity = col.dof;
+                columns[i].dst = &desc;
+            }
+            got = cpuView->getDofStateColumnsOvStage(columns, static_cast<PxU32>(part.columns.size()), recs,
+                                                     part.numRows);
+        }
+        else
+        {
+            if (part.rootRows.size() < part.numRows)
+                return false;
+            omni::physics::tensors::TensorDesc descs[8] = {};
+            omni::physx::tensors::BaseArticulationView::RootStateColumn columns[8];
+            for (size_t i = 0; i < part.columns.size(); ++i)
+            {
+                const HostReplayColumn& col = part.columns[i];
+                if (col.groupIndex >= parked.groups.size() || col.width == 0)
+                    return false;
+                GroupStore& group = parked.groups[col.groupIndex];
+                if (group.floats.size() != size_t(part.numRows) * col.width || !group.floats.data())
+                    return false;
+                omni::physics::tensors::TensorDesc& desc = descs[i];
+                desc.device = -1;
+                desc.dtype = omni::physics::tensors::TensorDataType::eFloat32;
+                desc.numDims = 2;
+                desc.dims[0] = part.numRows;
+                desc.dims[1] = col.width;
+                desc.data = group.floats.data();
+                columns[i].quantity = col.root;
+                columns[i].dst = &desc;
+            }
+            got = cpuView->getRootStateColumnsOvStage(columns, static_cast<PxU32>(part.columns.size()),
+                                                      part.rootRows.data(), part.numRows);
+        }
+        if (!got)
+            return false;
+    }
+    return !parked.hostReplay.scenes.empty();
+}
+
+// The held-query hit. Returns 0 without consuming the park when this call is not the same host read;
+// drops the park and returns 0 when the rows have changed so the rebuild below starts clean.
+OvxReadHandle tryReplayHostRead(const QueryState& q, const ovx_token_or_string_t* attrs, size_t attrCount,
+                                OvxReadResult* outSummary, ovstage_cuda_sync_t sync, const CallerStream& caller,
+                                uint64_t recordVersion)
+{
+    if (q.parkedHost.empty())
+        return 0;
+    ReadSession& parked = q.parkedHost.mapped();
+    const HostReplay& plan = parked.hostReplay;
+    if (!plan.valid || sync.stream != 0 || sync.wait_event != 0)
+        return 0;
+    if (!plan.tokenKeyed || attrCount != plan.tokens.size() || (outSummary && !plan.hasSummary))
+        return 0;
+    if (!attrs && attrCount)
+        return 0;
+    for (size_t i = 0; i < attrCount; ++i)
+        if (attrs[i].string.ptr || attrs[i].token.raw_id != plan.tokens[i].raw_id)
+            return 0;
+    bool listsValid = parked.dict != nullptr;
+    for (const GroupStore& group : parked.groups)
+        listsValid = listsValid && group.list != OVX_INVALID_PRIMPATH_LIST;
+    if (!listsValid || recordVersion != plan.recordVersion || !refreshParkedHost(q, parked))
+    {
+        dropParkedHost(q);
+        return 0;
+    }
+
+    parked.cursor = 0;
+    parked.producer = sync;
+    parked.caller = caller;
+    parked.producerWaited = true;
+    if (streamOrderedReadType(q.type) && !parked.scenes.empty())
+    {
+        q.readScenes = parked.scenes;
+        q.readScenesRecordVersion = recordVersion;
+        q.readScenesKnown = true;
+    }
+    const uint64_t handle = g_nextRead++;
+    ovx::g_hostReplayCount.fetch_add(1, std::memory_order_relaxed);
+    q.parkedHost.key() = handle;
+    const std::unordered_map<uint64_t, ReadSession>::iterator inserted = g_reads.insert(std::move(q.parkedHost)).position;
+    if (outSummary)
+    {
+        const ReadSession& stored = inserted->second;
+        outSummary->totalPrimCount = stored.hostReplay.totalPrimCount;
+        outSummary->attributeCount = stored.attributeResults.size();
+        outSummary->attributes = stored.attributeResults.empty() ? nullptr : stored.attributeResults.data();
+    }
+    return handle;
+}
+
+void commitHostReplay(ReadSession& s, uint64_t recordVersion, size_t totalPrimCount, bool summary)
+{
+    HostReplay& plan = s.hostReplay;
+    if (plan.disqualified || !plan.tokenKeyed || plan.scenes.empty() || s.groups.empty() || s.captured ||
+        s.refused || s.backendFailed || !s.deviceAllocs.empty() || !s.held.empty())
+        return;
+    std::vector<uint8_t> seen(s.groups.size(), 0);
+    for (const HostReplayScene& part : plan.scenes)
+    {
+        if (!part.scene || part.numRows == 0 || part.columns.empty())
+            return;
+        for (const HostReplayColumn& col : part.columns)
+        {
+            if (col.groupIndex >= s.groups.size() || seen[col.groupIndex])
+                return;
+            const GroupStore& group = s.groups[col.groupIndex];
+            if (group.deviceOrdinal >= 0 || group.deviceData || group.held != SIZE_MAX || group.isArray ||
+                group.floats.empty())
+                return;
+            seen[col.groupIndex] = 1;
+        }
+    }
+    for (uint8_t bit : seen)
+        if (!bit)
+            return;
+    plan.valid = true;
+    plan.recordVersion = recordVersion;
+    plan.totalPrimCount = totalPrimCount;
+    plan.hasSummary = summary;
+}
+} // namespace
+
 OvxReadHandle ovxReadAttributes(OvxOutputQueryHandle query, const ovx_token_or_string_t* attrs, size_t attrCount,
                                 OvxReadResult* outSummary, ovstage_cuda_sync_t sync)
 {
@@ -14067,7 +14498,8 @@ OvxReadHandle ovxReadAttributes(OvxOutputQueryHandle query, const ovx_token_or_s
     // The token resolution below goes through q.dict, and the gather below that enumerates the
     // CURRENT attach. Both are wrong for a query minted against a previous one. A debug-render
     // query is valid with no stage; its own branch checks the live attach.
-    if (it->second.type != kOvxDebugRender && !attachStillOwns(it->second.attach, "ovxReadAttributes"))
+    if (it->second.type != kOvxDebugRender && !execution.holdsPublished(it->second.attach) &&
+        !attachStillOwns(it->second.attach, "ovxReadAttributes"))
         return 0;
     // Bound by reference, not copied: g_mutex is held for the whole function and g_queries is never
     // mutated past the find above, so it->second stays valid -- and a copy would clone the query's
@@ -14140,8 +14572,14 @@ OvxReadHandle ovxReadAttributes(OvxOutputQueryHandle query, const ovx_token_or_s
         return handle;
     }
     SourceContext ctx;
-    if (!getSourceContext(q.attach, "ovxReadAttributes", ctx))
+    if (!getSourceContext(execution, q.attach, "ovxReadAttributes", ctx))
         return 0;
+    // Taken once: `execution` admits one operation at a time on this attachment, so no population or
+    // step can change the stage's objects before the rebuild below records the same value onto a park.
+    const uint64_t recordVersion = ctx.stage->recordVersion.load(std::memory_order_relaxed);
+    if (OvxReadHandle replayed =
+            tryReplayHostRead(q, attrs, attrCount, outSummary, sync, caller, recordVersion))
+        return replayed;
 
     // A read on a DirectGPU scene's legacy default stream -- a zero stream, or one of another context -- is refused
     // before it builds anything while a blocking stream of that context is being captured: building a view or
@@ -14167,7 +14605,9 @@ OvxReadHandle ovxReadAttributes(OvxOutputQueryHandle query, const ovx_token_or_s
     // Canonicalize before gathering so aliases and mixed string/token requests
     // have one identity. Unknown strings stay distinct and are never interned.
     ReadSession s;
-    const std::vector<std::string> supported = attrNamesForQuery(q);
+    s.hostReplay.tokenKeyed = true;
+    s.hostReplay.tokens.reserve(attrCount);
+    const std::vector<std::string>& supported = readableNamesForQuery(q);
     std::unordered_set<std::string> requested;
     std::vector<std::string> names;
     names.reserve(attrCount);
@@ -14175,6 +14615,9 @@ OvxReadHandle ovxReadAttributes(OvxOutputQueryHandle query, const ovx_token_or_s
         s.attributeResults.resize(attrCount);
     for (size_t i = 0; i < attrCount; ++i)
     {
+        if (attrs[i].string.ptr)
+            s.hostReplay.tokenKeyed = false;
+        s.hostReplay.tokens.push_back(attrs[i].token);
         // A non-NULL string wins; otherwise the token names the attribute.
         ovx_string_t resolved = attrs[i].string;
         if (!resolved.ptr && attrs[i].token != OVX_INVALID_TOKEN &&
@@ -14222,7 +14665,6 @@ OvxReadHandle ovxReadAttributes(OvxOutputQueryHandle query, const ovx_token_or_s
     // allocates against the live ones. A captured read frees nothing.
     if (!caller.capturing)
         flushStaleColumnPools();
-    const uint64_t recordVersion = ctx.stage->recordVersion.load(std::memory_order_relaxed);
 
     // Carry the query's resolved prim-set selection into the builders (null when the query is the whole
     // (type, scope) set). `&q.selectionKeys` stays valid through buildGroups: q is the reference bound
@@ -14328,6 +14770,7 @@ OvxReadHandle ovxReadAttributes(OvxOutputQueryHandle query, const ovx_token_or_s
             q.readScenesRecordVersion = recordVersion;
             q.readScenesKnown = true;
         }
+        commitHostReplay(s, recordVersion, totalPrimCount, outSummary != nullptr);
         const uint64_t h = g_nextRead++;
         const std::unordered_map<uint64_t, ReadSession>::iterator inserted = g_reads.try_emplace(h).first;
         inserted->second = std::move(s);
@@ -14373,7 +14816,8 @@ OvxReadStatus ovxFetchReadNext(OvxReadHandle read, ovstage_read_group_t* outGrou
     // happen is handing out MORE of them once the attach they describe is gone: prims.list refers to
     // the previous attach's dictionary, so the caller would resolve paths through freed storage.
     // A detached debug-render read has no path dictionary.
-    if (!(s.debugRender && s.attach == 0) && !attachStillOwns(s.attach, "ovxFetchReadNext"))
+    if (!(s.debugRender && s.attach == 0) && !execution.holdsPublished(s.attach) &&
+        !attachStillOwns(s.attach, "ovxFetchReadNext"))
         return kOvxReadStatusError;
     if (s.cursor >= s.groups.size())
         return kOvxReadStatusEndOfIteration;
@@ -14451,11 +14895,9 @@ bool ovxReleaseGroup(OvxReadHandle read, const ovstage_read_group_t* group)
     // Terminal retirement normally releases these lists while the source is alive.
     // A stale attachment no longer guarantees dictionary lifetime; this fallback
     // forgets unreachable claims rather than dereferencing a potentially freed dictionary.
-    if (!attachStillOwns(s.attach, "ovxReleaseGroup"))
+    if (!execution.holdsPublished(s.attach) && !attachStillOwns(s.attach, "ovxReleaseGroup"))
     {
-        s.listRefs.clear();
-        for (GroupStore& g : s.groups)
-            g.list = OVX_INVALID_PRIMPATH_LIST;
+        endSessionLists(s, false);
         s.dict = nullptr;
         return true;
     }
@@ -14486,6 +14928,10 @@ bool ovxReleaseGroup(OvxReadHandle read, const ovstage_read_group_t* group)
         return true;
     }
 
+    // A replayable read is parked at its release and hands these groups out again, so the release only
+    // drops the caller's claim. The list stays valid until the session or its park ends.
+    if (s.hostReplay.valid)
+        return true;
     const ovx_primpath_list_t released = g.list;
     g.list = OVX_INVALID_PRIMPATH_LIST;
     const std::unordered_map<ovx_primpath_list_t, uint32_t>::iterator ref = s.listRefs.find(released);
@@ -14498,7 +14944,7 @@ bool ovxReleaseGroup(OvxReadHandle read, const ovstage_read_group_t* group)
     return true;
 }
 
-static bool releaseReadSession(ReadSession& s)
+static bool releaseReadSession(ReadSession& s, bool attachHeld)
 {
     bool released = true;
     // Usually already empty: the owner releases each group (and, before tearing down the stage,
@@ -14510,17 +14956,9 @@ static bool releaseReadSession(ReadSession& s)
     // these claims already; otherwise detach ends our guarantee of dictionary lifetime. The
     // device buffers below are NOT affected -- they belong to the CUDA context,
     // which each borrow keeps alive independently of the attach -- so they are still freed.
-    if (s.dict && !attachStillOwns(s.attach, "ovxReleaseRead"))
+    if (s.dict && !attachHeld && !attachStillOwns(s.attach, "ovxReleaseRead"))
         s.dict = nullptr;
-    if (s.dict)
-    {
-        for (const std::pair<const ovx_primpath_list_t, uint32_t>& entry : s.listRefs)
-            if (entry.first != OVX_INVALID_PRIMPATH_LIST && entry.second > 0)
-                ovx_path_dictionary_destroy_path_list(s.dict, entry.first);
-    }
-    s.listRefs.clear();
-    for (GroupStore& g : s.groups)
-        g.list = OVX_INVALID_PRIMPATH_LIST;
+    endSessionLists(s, s.dict != nullptr);
     // Held buffers go back to the query with the event recorded after the read's last use -- by its last replay, for
     // a captured read -- which their next user waits on, so release does not wait unless it frees them instead
     // (QueryDeviceBuffers::give, ADR-0055).
@@ -14667,8 +15105,10 @@ bool ovxReleaseRead(OvxReadHandle read)
     auto it = g_reads.find(read);
     if (it == g_reads.end())
         return true;
+    if (parkHostRead(it, execution))
+        return true;
     ReadSession& s = it->second;
-    const bool released = releaseReadSession(s);
+    const bool released = releaseReadSession(s, execution.holdsPublished(s.attach));
     g_reads.erase(it);
     return released;
 }
@@ -14677,13 +15117,14 @@ bool ovxReleaseRead(OvxReadHandle read)
 bool ovxReleaseQuery(OvxOutputQueryHandle query)
 {
     std::lock_guard<carb::tasking::RecursiveMutexWrapper> lock(omni::physx::ovx::outputCacheMutex());
-    // No attach guard needed, and deliberately so: this dereferences nothing of the attach. QueryState owns only
-    // its own vectors, a BORROWED dict pointer, an SDF_SHAPE query's device buffers (already freed if their scene
-    // retired) and the device buffers its operations park for reuse, all of which hold their own reference on
-    // their context manager, so erasing is safe whether or not the attach that minted it is still live -- and it
-    // must stay safe, since dropping a stale query is exactly what a caller does after the guards above reject
-    // one. A contact query stops using its cached device reducer at its attachment's next contact read; a later
-    // one releases the reducer if it stays unused, touching the sim view.
+    // No attach guard needed. dropParkedHost looks the attach up and, when it is still live, destroys a
+    // parked read's prim lists through its dictionary. The rest of QueryState is its own vectors, a
+    // BORROWED dict pointer, an SDF_SHAPE query's device buffers (already freed if their scene retired) and
+    // the device buffers its operations park for reuse, all of which hold their own reference on their context
+    // manager, so erasing is safe whether or not the attach that minted it is still live -- and it must stay
+    // safe, since dropping a stale query is exactly what a caller does after the guards above reject one. A
+    // contact query stops using its cached device reducer at its attachment's next contact read; a later one
+    // releases the reducer if it stays unused, touching the sim view.
     std::unordered_map<uint64_t, QueryState>::iterator it = g_queries.find(query);
     if (it == g_queries.end())
         return true;
@@ -14693,6 +15134,7 @@ bool ovxReleaseQuery(OvxOutputQueryHandle query)
     // operation's release frees them instead. Freed here -- a read's back to the read buffer pool -- a failed free still fails
     // this release.
     const std::shared_ptr<QueryDeviceBuffers> buffers = std::move(it->second.deviceBuffers);
+    dropParkedHost(it->second);
     g_queries.erase(it);
     if (buffers && buffers.use_count() == 1 && !buffers->drain())
     {
@@ -14813,14 +15255,12 @@ ovx_path_dictionary_t* queryDictionaryLocked(uint64_t query)
         it->second.dict : nullptr;
 }
 
-bool querySelection(uint64_t query, std::unordered_set<ObjectKey, ObjectKey::Hash>& outKeys)
+const std::unordered_set<ObjectKey, ObjectKey::Hash>* querySelectionLocked(uint64_t query)
 {
-    std::lock_guard<carb::tasking::RecursiveMutexWrapper> lock(omni::physx::ovx::outputCacheMutex());
     const std::unordered_map<uint64_t, QueryState>::const_iterator it = g_queries.find(query);
     if (it == g_queries.end() || !it->second.hasSelection)
-        return false;
-    outKeys = it->second.selectionKeys;
-    return true;
+        return nullptr;
+    return &it->second.selectionKeys;
 }
 
 std::shared_ptr<QueryDeviceBuffers> queryDeviceBuffers(uint64_t query)

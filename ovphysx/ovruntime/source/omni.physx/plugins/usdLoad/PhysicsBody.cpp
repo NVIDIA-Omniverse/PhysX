@@ -12,6 +12,9 @@
  *
  * @implements REQ-PARSE-BODY-002
  * @covers AC-2
+ *
+ * @implements REQ-PARSE-CONSUMER-001
+ * @covers AC-25
  */
 
 #include <carb/Types.h>
@@ -33,6 +36,8 @@
 #include <omni/physics/parse/KnownTokens.h>
 #include <omni/physics/parse/ParseApi.h>
 #include <omni/physics/parse/ParseContext.h>
+
+#include <algorithm>
 
 using namespace carb;
 
@@ -226,6 +231,8 @@ PhysxRigidBodyDesc* createStaticBody()
 
 void finalizeRigidBody(AttachedStage& attachedStage, BodyDescAndColliders& bodyAndColliders)
 {
+    std::vector<ObjectId>& shapes = bodyAndColliders.desc->shapes;
+    const size_t first = shapes.size();
     for (const omni::physics::parse::ObjectKey collisionKey : bodyAndColliders.collisions)
     {
         if (collisionKey.valid())
@@ -241,7 +248,7 @@ void finalizeRigidBody(AttachedStage& attachedStage, BodyDescAndColliders& bodyA
                         const ObjectId collisionId = it->second;
                         if (collisionId != kInvalidObjectId)
                         {
-                            bodyAndColliders.desc->shapes.push_back(collisionId);
+                            shapes.push_back(collisionId);
                         }
                     }
                     it++;
@@ -250,6 +257,10 @@ void finalizeRigidBody(AttachedStage& attachedStage, BodyDescAndColliders& bodyA
             }
         }
     }
+    // The collision set iterates by the numbers its keys carry, and under ovstage those differ
+    // from process to process. Shape ids only grow and the shapes were created in scan order,
+    // so ascending ids are scan order (REQ-PARSE-CONSUMER-001 AC-25).
+    std::sort(shapes.data() + first, shapes.data() + shapes.size());
 }
 
 void setToDefault(const omni::physics::parse::SourceUnits& units, PhysxDeformableBodyDesc& desc)

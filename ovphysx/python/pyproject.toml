@@ -25,8 +25,16 @@ dependencies = [
   "warp-lang>=1.16,<2",
 ]
 license = "LicenseRef-NVIDIA-Omniverse"
-license-files = ["LICENSE.txt", "ovphysx-LICENSES.zip"]
-authors = [{ name = "Omniverse Physics Team" }]
+license-files = [
+  "LICENSE.txt",
+  "LICENSE-binary.txt",
+  "LICENSE-source.txt",
+  "source-licenses/dlpack-LICENSE.txt",
+  "source-licenses/OpenUSD-LICENSE.txt",
+  "source-licenses/vhacd-LICENSE.txt",
+  "ovphysx-LICENSES.zip",
+]
+authors = [{ name = "NVIDIA Corporation" }]
 keywords = ["physics", "simulation", "usd", "openusd", "nvidia", "physx", "reinforcement-learning", "robotics", "warp", "dlpack", "tensor"]
 classifiers = [
   "Programming Language :: Python :: 3",

@@ -82,6 +82,11 @@ public:
     RuntimeExecutionScope(const RuntimeExecutionScope&) = delete;
     RuntimeExecutionScope& operator=(const RuntimeExecutionScope&) = delete;
     explicit operator bool() const { return mAllowed; }
+    // True when this admitted scope leases attach's owner and the registry still
+    // publishes it: the same answer as a registry lookup, without the registry lock.
+    bool holdsPublished(AttachHandle attach) const;
+    // The leased owner, null for an unattached scope or one that resolved no owner.
+    usdparser::AttachedStage* owner() const { return mOwner.get(); }
     bool hasPending() const { return mState->pendingOwner != omni::physics::kNoAttach; }
     bool hasPendingScene(uint64_t scene) const { return std::find(mState->pendingScenes.begin(), mState->pendingScenes.end(), scene) != mState->pendingScenes.end(); }
     void begin(AttachHandle attach) { mState->pendingOwner = attach; }

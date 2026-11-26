@@ -269,7 +269,15 @@ uint64_t enterPendingOutput(InstanceData& instance, OutputKind kind)
     OutputRecord record;
     record.kind = kind;
     std::unique_lock<std::shared_mutex> lock(instance.output_handles.mutex);
-    instance.output_handles.records.emplace(handle, record);
+    ovphysx::OutputHandleTable& table = instance.output_handles;
+    if (table.spare.empty())
+    {
+        table.records.emplace(handle, record);
+        return handle;
+    }
+    table.spare.key() = handle;
+    table.spare.mapped() = record;
+    table.records.insert(std::move(table.spare));
     return handle;
 }
 
@@ -299,7 +307,14 @@ void failOutput(InstanceData& instance, uint64_t handle, uint64_t producer) noex
 void eraseOutput(InstanceData& instance, uint64_t handle) noexcept
 {
     std::unique_lock<std::shared_mutex> lock(instance.output_handles.mutex);
-    instance.output_handles.records.erase(handle);
+    ovphysx::OutputHandleTable& table = instance.output_handles;
+    const auto record = table.records.find(handle);
+    if (record == table.records.end())
+        return;
+    if (table.spare.empty())
+        table.spare = table.records.extract(record);
+    else
+        table.records.erase(record);
 }
 
 // Adds flags to a handle. Called by the lane holder.

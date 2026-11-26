@@ -74,23 +74,6 @@ its attribute:
 - Python attribute lists still take either a string or an integer token. An
   integer token must not be 0 or `2**64 - 1`.
 
-## Physics-only population needs no world-matrix cleanup
-
-The 0.7 guide told producers that populate with `PopulationDomain.PHYSICS`
-alone to delete `omni:fabric:worldMatrix` before sealing (Python
-`stage.delete_attributes()`, C `ovstage_delete_attributes()`), so ovphysx would
-compose `omni:xform` up the parent chain. Remove that code when you move to the
-physics population description:
-
-- Sealing the population ordinal with `advance_write_floor()`, which attach
-  already requires, replaces each prim's local-matrix seed with its composed
-  world matrix. A body under a transformed parent attaches at its world pose
-  without the deletion or an explicit `compute_hierarchy()` call.
-- Vehicle-wheel output needs that sealed column.
-
-[When the physics description alone is enough](ovstage_integration.md#when-the-physics-description-alone-is-enough)
-describes the 0.8 behavior.
-
 ## Inverse-dynamics reads carry their own shape
 
 In 0.7, `jacobian`, `massMatrix`, `coriolisForce`, `gravityForce`, and

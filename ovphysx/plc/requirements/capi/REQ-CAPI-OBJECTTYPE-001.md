@@ -39,6 +39,13 @@ The public enum therefore exposes `OVPHYSX_OBJECT_TYPE_JOINT` (value 6) and
   `OVPHYSX_PHYSX_TYPE_CUSTOM_JOINT`, `ovphysx_get_object_type` returns
   `OVPHYSX_OBJECT_TYPE_CUSTOM_JOINT` with `OVPHYSX_API_SUCCESS`, distinct from
   `JOINT` and `INVALID`.
+- AC-5: The deprecation messages for `ovphysx_get_object_type` (C) and
+  `PhysX.get_object_type` (Python) name the session successor. The C message
+  names `ovphysx_query_target_t` with `ovphysx_query` and `ovphysx_read`. The
+  Python warning, its docstring, and the type stub name `SimObjectType`
+  with `PhysX.query` and `PhysX.read`, and keep the
+  `ovphysx object-type lookup is deprecated` prefix. The guidance identifies
+  these as type-specific reads, not a replacement for classifying an unknown object.
 
 ## Test References
 

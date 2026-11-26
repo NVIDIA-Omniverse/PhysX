@@ -21,7 +21,7 @@ The explicit property-name selector publishes an authored legacy velocity on phy
 
 | Column | Type | Units | Raw fallback | Producer writes | Parser default | If absent |
 |---|---|---|---|---|---|---|
-| `physxJoint:maxJointVelocity` | float32 | linear: length/s; angular: deg/s (deg_to_rad) |  | not written | `FLT_MAX` | Keep newton:velocityLimit, then FLT_MAX. Values below FLT_MAX override the Newton seed; finite per-axis PhysxJointAxisAPI limits take precedence. |
+| `physxJoint:maxJointVelocity` | float32 | linear: length/s; angular: deg/s (deg_to_rad) |  | not written | `FLT_MAX` | Keep newton:velocityLimit, then FLT_MAX. A finite legacy value is a fallback when Newton has no finite limit; finite per-axis PhysxJointAxisAPI limits take precedence over both. |
 
 ## Interactions
 

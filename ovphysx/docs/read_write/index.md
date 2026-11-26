@@ -393,11 +393,13 @@ narrows the read **and** a write opened over the same query.
   `**` and the last component behave — are exact and differ from a shell glob; see
   [Path patterns](path_patterns.md).
 
-When both are given, `prim_paths` wins and `pattern` is ignored. A selected query has **no scope**:
-it covers every selected object, sleeping ones included, and stays valid across steps until a
-structural change. In Python, combining a selection with `scope=ACTIVE` raises `ValueError`; for
-only the objects that moved, use the whole-set `ACTIVE` query. A selection that matches no object
-is a valid empty query.
+When both are given, `prim_paths` wins and `pattern` is ignored. An empty `prim_paths` list names
+no prim, so `pattern` applies; with no `pattern` either, C rejects the selection with
+`OVPHYSX_API_INVALID_ARGUMENT` and Python raises `ValueError`, instead of selecting every object.
+A selected query has **no scope**: it covers every selected object, sleeping ones included, and
+stays valid across steps until a structural change. In Python, combining a selection with
+`scope=ACTIVE` raises `ValueError`; for only the objects that moved, use the whole-set `ACTIVE`
+query. A selection that matches no object is a valid empty query.
 
 Either kind of selection names prims, and the query keeps the objects of its type among them. An
 `ARTICULATION` query also keeps each articulation one of whose links or joints is selected; every

@@ -23,6 +23,9 @@
 // @implements REQ-ATTACH-SERVICES-001
 // @covers AC-7
 
+// @implements REQ-SDK-LIFECYCLE-003
+// @covers AC-1 AC-2 AC-3
+
 /**
  * @implements REQ-RUNTIME-ERROR-001
  * @covers AC-3
@@ -1166,6 +1169,8 @@ OMNI_PHYSX_RUNTIME_API void shutdown()
     omni::physx::optionalCuda::setProvider(nullptr);
     omniPhysX.setPhysxRuntimeStarted(false);
     omniPhysX.releaseRuntimeInterfaces();
+    // onShutdown() unregisters this owner; destroy its remaining members while Carbonite is alive.
+    delete omniPhysXPtr;
 }
 
 OMNI_PHYSX_RUNTIME_API IPhysx& getPhysxInterface()
@@ -1379,6 +1384,27 @@ OMNI_PHYSX_RUNTIME_API bool setAttachmentContactProcessingDisabled(AttachHandle 
         return false;
     owner->setContactProcessingDisabled(disabled);
     return true;
+}
+
+OMNI_PHYSX_RUNTIME_API RuntimeResult hasGpuDynamics(AttachHandle attach, bool& hasGpuDynamics)
+{
+    RuntimeExecutionScope operation(attach);
+    if (!operation)
+        return RuntimeResult::eBusy;
+    const std::shared_ptr<AttachedStage> owner = UsdLoad::getUsdLoad()->acquireAttachment(attach);
+    if (!owner)
+        return RuntimeResult::eInvalidAttachment;
+
+    hasGpuDynamics = false;
+    for (AttachedStage::SceneMap::const_reference entry : owner->getPhysXScenes())
+    {
+        if (entry.second->getScene()->getFlags().isSet(PxSceneFlag::eENABLE_GPU_DYNAMICS))
+        {
+            hasGpuDynamics = true;
+            break;
+        }
+    }
+    return RuntimeResult::eSuccess;
 }
 
 OMNI_PHYSX_RUNTIME_API bool isRuntimeExecuting() noexcept

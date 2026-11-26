@@ -65,17 +65,21 @@ void InternalParticleSet::enableParticleSet(bool enable)
     if (enable == mEnabled)
         return;
 
-    bool hasBufferAndPsEnabled = mParticleBuffer && mParentParticleSystem && mParentParticleSystem->mEnabled;
-    if (!hasBufferAndPsEnabled)
-        return;
-
-    if (enable)
+    // The requested state is always kept, so a set edited while its system is disabled (or before its buffer
+    // exists) takes effect when the system comes back or the buffer is created. Only the native add/remove
+    // needs the buffer to be attached to a system that is in the scene (enableParticleSystem re-attaches
+    // the buffers of the enabled sets).
+    const bool attached = mParticleBuffer && mParentParticleSystem && mParentParticleSystem->mEnabled;
+    if (attached)
     {
-        mParentParticleSystem->mPS->addParticleBuffer(mParticleBuffer);
-    }
-    else
-    {
-        mParentParticleSystem->mPS->removeParticleBuffer(mParticleBuffer);
+        if (enable)
+        {
+            mParentParticleSystem->mPS->addParticleBuffer(mParticleBuffer);
+        }
+        else
+        {
+            mParentParticleSystem->mPS->removeParticleBuffer(mParticleBuffer);
+        }
     }
     mEnabled = enable;
 }

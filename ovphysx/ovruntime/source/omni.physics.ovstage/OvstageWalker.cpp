@@ -53,7 +53,7 @@
  * @covers AC-24
  *
  * @implements REQ-PARSE-CCT-001
- * @covers AC-5
+ * @covers AC-5 AC-6
  *
  * @implements REQ-PARSE-MAT-001
  * @covers AC-6
@@ -1390,7 +1390,7 @@ ObjectType attachmentSubtypeForPrimType(std::string_view typeName)
 
 // Character-controller emit — the ovstage peer of NativeWalker.cpp::emitCct.
 // Requires the prim to be a Capsule gprim, reads its radius/height and world
-// transform (translation + scale), and the simulationOwner relationship from
+// transform (translation, rotation, and scale), and the simulationOwner relationship from
 // PhysxCharacterControllerAPI. Per-axis scale baking matches the native walker
 // exactly: radius scaled by scale.y, halfHeight by scale.z. parse-lib's
 // source-agnostic parseCct resolves slopeLimit and the owner key.
@@ -1415,16 +1415,19 @@ void prepareOvstageCct(std::vector<PreparedCct>& inputs, OvstageSource& src, Par
 
     Matrix4d world;
     src.getLocalToWorldTransform(key, world);
-    Matrix3d rotation;
-    carb::Float3 scale{ 1.0f, 1.0f, 1.0f };
-    src.getLocalToWorldRotationAndScale(key, rotation, scale);
+    const ::physx::PxVec3 scale = omni::physx::getScale(toPxMat44d(world));
 
     CctInfo info;
     info.radius = scale.y * static_cast<float>(radiusAttr);
     info.halfHeight = scale.z * static_cast<float>(heightAttr) * 0.5f;
-    info.scale = scale;
+    info.scale = { scale.x, scale.y, scale.z };
     info.pos = { static_cast<float>(world.data[12]), static_cast<float>(world.data[13]),
                  static_cast<float>(world.data[14]) };
+    // Match NativeWalker’s GfTransform rotation even when a nonuniform parent
+    // scale and a child rotation produce shear in the world matrix.
+    const auto worldRotation = omni::physx::gfmath::getQuat(
+        omni::physx::gfmath::decomposeWithPivot(toPxMat44d(world)).rotation);
+    info.rotation = { float(worldRotation.x), float(worldRotation.y), float(worldRotation.z), float(worldRotation.w) };
     src.getRelationshipTargets(key, src.internToken("physxCharacterController:simulationOwner"),
                                info.simulationOwners);
 
@@ -3437,6 +3440,7 @@ OvstageScanResult scanOvstage(ovstage_instance_t* instance,
         {
             if (!jointValid[i])
                 throw std::logic_error("Incomplete prepared joint input or output storage");
+            diagnosePreparedJoint(jointInputs[i]);
             const ObjectKey key = jointInputs[i].key;
             const JointInfo& info = jointInputs[i].info;
             DescPtr<PhysxJointDesc>& joint = jointOutputs[i];

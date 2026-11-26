@@ -84,8 +84,9 @@ cache isolation, write inheritance) is
   mirror the C behavior. Passing neither is the whole-set query and routes to
   `ovphysx_query`, honouring `scope`. Because the C selection entry has no scope, a
   selection combined with `scope=ACTIVE` raises `ValueError` rather than being widened to
-  `ALL`; an empty `prim_paths` list with no `pattern` is not a selection and keeps its
-  scope.
+  `ALL`. An empty `prim_paths` list defers to `pattern`; with no `pattern` it raises
+  `ValueError`, whatever the scope, as the C entry rejects a selection that provides
+  neither, rather than selecting the whole set.
 
 - AC-7: **What a selection selects, per type.** A selection names prims, and a query keeps
   the objects of its type whose prim is named. An `OVPHYSX_QUERY_TARGET_ARTICULATION` query also
@@ -104,7 +105,7 @@ cache isolation, write inheritance) is
   `QuerySelectionRejectsInvalidSelectionsOnTheReceipt` proves every malformed selection is
   rejected on the receipt, with no task and no query (AC-1, AC-3). The
   Python cases (`test_output_read.py`: subset, precedence, empty-match, the
-  `scope=ACTIVE` rejection, write;
+  `scope=ACTIVE` and empty-list rejections, write;
   `cpu_tests/test_output_read_cpu.py`: the CPU mirror) cover the kwargs and the
   legacy-binding parity; `cpu_tests/test_selection_object_types.py` covers AC-7 against a fixed
   table of the expected articulations and an articulation tensor binding. The selected kinematic update of AC-5 is covered by

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // @implements REQ-ATTACH-EXECUTION-001
-// @covers AC-4 AC-6
+// @covers AC-2 AC-4 AC-6
 
 // @implements REQ-OMNIPVD-LATE-001
 // @covers AC-9
@@ -91,6 +91,10 @@ OMNI_PHYSX_RUNTIME_API bool snapshotAttachedSettings(AttachHandle attach,
 /// @implements REQ-ATTACH-SERVICES-001
 /// @covers AC-7
 OMNI_PHYSX_RUNTIME_API bool setAttachmentContactProcessingDisabled(AttachHandle attach, bool disabled);
+
+/// Report whether any realized scene of the selected attachment uses GPU dynamics.
+/// Does not prepare or simulate the attachment.
+OMNI_PHYSX_RUNTIME_API RuntimeResult hasGpuDynamics(AttachHandle attach, bool& hasGpuDynamics);
 
 // Requires startup() to have completed. Use tryGetPhysxSimulationInterface()
 // when probing optional availability.

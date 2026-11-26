@@ -65,7 +65,7 @@ def test_handle_property_returns_nonzero_int(physx_sdk):
 
 
 def test_warmup_on_cpu_mode_runs_and_is_idempotent(physx_sdk):
-    """warmup() on a CPU-mode instance must run (not no-op) and not raise."""
+    """warmup() on a CPU-mode instance completes setup and is idempotent."""
     load_usd_with_ovstage(physx_sdk, data_path("basic_simulation.usda"))
     physx_sdk.wait_all()
     physx_sdk.warmup()

@@ -95,7 +95,9 @@ Orientation writes use this same physics frame. Decompose a desired world
 transform with the same rule before writing its rotation. In the example above,
 writing the authored quaternion back does not restore the authored transform.
 Body-local values such as `centerOfMassPosition` are also expressed in the
-decomposed body's frame.
+decomposed body's frame. A character controller's orientation is the prim's
+creation local-to-world rotation, and its center-of-mass and inertia columns
+use that reported frame.
 The [OVStage output utilities](../ovstage_integration.md#c-utility-publish-fixed-world-transforms)
 pair physics poses with this signed scale; they do not convert authored-frame
 orientation writes. Pose plus diagonal scale does not preserve shear.

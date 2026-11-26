@@ -1,6 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (c) 2020-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+/**
+ * @implements REQ-COOK-SHUTDOWN-001
+ * @covers AC-1
+ * @implements REQ-COOK-JOBS-001
+ * @covers AC-1, AC-2, AC-3, AC-4
+ */
 
 // This include must come first
 // clang-format off
@@ -68,17 +74,22 @@ public:
     {
         if (mThread.valid())
         {
-            mExit = true;
-            mHaveWork.notify_one();
+            {
+                lock_guard lock(mWorkMutex);
+                mExit = true;
+                mHaveWork.notify_one();
+            }
             mThread.wait();
         }
     }
 
     void start(FindJobs* fj)
     {
-        mFindJobs = fj;
+        lock_guard lock(mWorkMutex);
+        mWorkPending = true;
         if (!mThread.valid())
         {
+            mFindJobs = fj;
             mThread = mTasking->addTask(carb::tasking::Priority::eDefault, {}, [this]() { runThread(); });
         }
         mHaveWork.notify_all();
@@ -99,7 +110,8 @@ public:
             }
             {
                 std::unique_lock<MutexWrapper> lock(mWorkMutex);
-                mHaveWork.wait(mWorkMutex);
+                mHaveWork.wait(mWorkMutex, [this]() { return mExit || mWorkPending; });
+                mWorkPending = false;
             }
         }
     }
@@ -107,6 +119,7 @@ public:
 
     FindJobs* mFindJobs{ nullptr };
     std::atomic<bool> mExit{ false };
+    bool mWorkPending{ false };
     Future<> mThread;
     MutexWrapper mWorkMutex;
     ConditionVariableWrapper mHaveWork;
@@ -127,6 +140,11 @@ public:
     {
         waitForJobsToComplete();
         delete[] mThreads;
+        while (!mPendingJobs.empty())
+        {
+            delete mPendingJobs.front();
+            mPendingJobs.pop();
+        }
     }
 
     // Add a job to the queue of jobs to be performed, does not actually start the job yet.
@@ -141,7 +159,9 @@ public:
     virtual uint32_t startJobs(void) final
     {
         lock_guard _lock(mSimpleJobMutex);
-        mPendingJobCount += uint32_t(mPendingJobs.size());
+        const uint32_t queuedJobs = uint32_t(mPendingJobs.size());
+        mPendingJobCount += queuedJobs - mReadyJobCount;
+        mReadyJobCount = queuedJobs;
         uint32_t ret = mPendingJobCount;
         for (uint32_t i = 0; i < mMaxThreads; i++)
         {
@@ -175,10 +195,11 @@ public:
     {
         SimpleJob* ret = nullptr;
         lock_guard _lock(mSimpleJobMutex);
-        if (!mPendingJobs.empty())
+        if (mReadyJobCount)
         {
             ret = mPendingJobs.front();
             mPendingJobs.pop();
+            --mReadyJobCount;
         }
         return ret;
     }
@@ -195,6 +216,8 @@ public:
     MutexWrapper mSimpleJobMutex;
     SimpleJobQueue mPendingJobs;
     SimpleJobThread* mThreads{ nullptr };
+    // Queued jobs admitted by startJobs, protected by mSimpleJobMutex.
+    uint32_t mReadyJobCount{ 0 };
 };
 
 // More threads than available cores is not particularly beneficial.

@@ -2443,9 +2443,14 @@ def _build_physics_population_desc():
         'faceVertexCounts', 'size', 'radius', 'height', 'axis', 'orientation', 'holeIndices',
     )
     q86 = Q.or_(target_geometry, physics_property)
-    p87 = P.is_instance()
-    physics_instance_root = P.and_(p87, p70)
-    e89 = E.resolved_material_binding_strength('physics', physics_prim)
+    p87 = P.is_a_type('Xformable')
+    p88 = P.is_a_type('PhysicsJoint')
+    q89 = Q.has_name('physics:body0', 'physics:body1')
+    p90 = P.is_targeted_by(p88, q89)
+    joint_frame_target = P.and_(p87, p90)
+    p92 = P.is_instance()
+    physics_instance_root = P.and_(p92, p70)
+    e94 = E.resolved_material_binding_strength('physics', physics_prim)
     return Desc(
         domains=0,
         selectors=[
@@ -2568,6 +2573,11 @@ def _build_physics_population_desc():
                 property_predicate=q86,
                 prim_metadata_paths=['customData:physics:localSpaceVelocities'],
             ),
+            # joint_frame_targets
+            Selector(
+                prim_predicate=joint_frame_target,
+                property_predicate=q16,
+            ),
             # physics_instance_roots
             Selector(
                 prim_predicate=physics_instance_root,
@@ -2580,7 +2590,7 @@ def _build_physics_population_desc():
                         'material:binding:physics:winning-binding-purpose', e28,
                     ),
                     DerivedProperty(
-                        'material:binding:physics:winning-binding-strength', e89,
+                        'material:binding:physics:winning-binding-strength', e94,
                     ),
                 ],
             ),

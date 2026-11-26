@@ -14,7 +14,7 @@ Axis-aligned box geometry. With PhysicsCollisionAPI applied it becomes a box sha
 
 ## What USD population writes
 
-Geometry attributes of a Gprim are published only from a curated list (size, radius, height, axis, points, faceVertexIndices, faceVertexCounts, orientation, doubleSided, ...) and only when the prim carries a shape-consuming API such as PhysicsCollisionAPI. For a Cube that is exactly size. extent, normals, visibility, purpose, primvars and xformOp:* are never published by the physics population description. A Cube without a shape API gets a row only as an ancestor or relationship target, with no geometry.
+Geometry attributes of a Gprim are published from a curated list (size, radius, height, axis, points, faceVertexIndices, faceVertexCounts, orientation, doubleSided, ...). The Cube size is selected. The physics population description selects it for shape-consuming APIs such as PhysicsCollisionAPI, direct Gprim children of non-Gprim colliders, and Boundable targets of physics relationships. An ancestor included only to reach another prim has no geometry selected. extent, normals, visibility, purpose, display primvars and xformOp:* are not selected by the physics population description; primvars:omni:scenePartition is selected on physics prims.
 
 ## Columns
 

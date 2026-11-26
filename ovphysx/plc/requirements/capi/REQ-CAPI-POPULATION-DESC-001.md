@@ -34,6 +34,10 @@ REQ-POPULATION-CONTRACT-001 in the ovruntime tree): `ovphysx_get_physics_populat
   prim; passed beside a description whose `domains` is `OVSTAGE_POPULATION_DOMAIN_RENDERING` it populates
   both. Either way, once the population ordinal is sealed, `omni:fabric:worldMatrix` holds composed world
   transforms, so a body under a transformed parent needs no RENDERING and no producer-side preparation.
+  An Xformable that a joint's `physics:body0` or `physics:body1` targets is populated with its transform even
+  when it carries no physics schema (a frame Xform below a rigid body, or outside any body for a joint to the
+  world), as is every Xform between it and the body, so the joint frame the parser builds includes the
+  target's offset and rotation without RENDERING.
 - AC-3: **Python.** `ovphysx.population.physics_population_desc()` returns an `ovstage.population.Desc`
   whose normalized form equals the same dump. Each call builds an isolated graph, including nested dtype objects; importing `ovphysx.population` neither builds it nor imports `ovstage` or `warp`.
   `physics_population_descs(rendering=False)` returns the list to populate with: that description alone,

@@ -145,6 +145,10 @@ void readJointAttributes(const Reader& src, const KnownTokens& tok, const JointR
 
 PreparedJoint prepareJointStructure(ParseContext& context, ObjectKey key, const JointInfo& info);
 
+/// Log one-time deprecation diagnostics for a joint whose attributes were read. Call on the
+/// coordinator thread, never from a frozen-read worker (logging would violate the fill contract).
+void diagnosePreparedJoint(const PreparedJoint& input);
+
 PreparedJoint prepareJoint(ParseContext& context, ObjectKey key, const JointInfo& info);
 void prepareJointStorage(const PreparedJoint& input, PhysxJointDesc& output);
 bool fillJoint(const PreparedJoint& input, PhysxJointDesc& output) noexcept;

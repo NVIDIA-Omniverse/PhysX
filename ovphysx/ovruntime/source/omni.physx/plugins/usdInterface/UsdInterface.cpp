@@ -77,6 +77,9 @@
  * @covers AC-1 AC-2 AC-3
  */
 
+// @implements REQ-READ-CCT-001
+// @covers AC-3
+
 // @implements REQ-CUSTOM-LIFETIME-001
 // @covers AC-2 AC-3
 
@@ -452,6 +455,7 @@ ObjectId createShape(const PxGeometry& geom,
         InternalShape* internalShape = pendingInternal.get();
         internalShape->mSourceGprim = desc.sourceGprim;
         internalShape->mMassInfo = massInfo;
+        internalShape->mIsTrigger = isTrigger;
         if (instance)
             internalShape->mInstanceIndex = instance->index;
         if (intMat)
@@ -2754,13 +2758,16 @@ ObjectId PhysXUsdPhysicsInterface::createObject(usdparser::AttachedStage& attach
             ctrlShape->setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, false);
         }
 
-        const PxQuat fixupQ = PxShortestRotation(PxVec3(1.0f, 0.0f, 0.0f), cctDesc.upDirection);
+        // The actor quaternion only aligns the capsule from +X onto the up-axis token.
+        // Composing the prim's local-to-world rotation onto that conjugate makes
+        // mFixupQ * actor.q the world rotation, and leaves upDirection on the token.
+        const PxQuat capsuleFixup = PxShortestRotation(PxVec3(1.0f, 0.0f, 0.0f), cctDesc.upDirection).getConjugate();
 
         InternalCct* intCct = ICE_NEW(InternalCct)(physxScene, nullptr, key);
         intCct->mScale = desc.scale;
         intCct->mActor = ctrl->getActor();
         intCct->mController = ctrl;
-        intCct->mFixupQ = fixupQ.getConjugate();
+        intCct->mFixupQ = toPhysXQuat(desc.rotation) * capsuleFixup;
 
         physxScene->getInternalScene()->mCctMap[key] = intCct;
 
@@ -3558,8 +3565,14 @@ bool PhysXUsdPhysicsInterface::getRigidBodyShapes(const usdparser::AttachedStage
         for (PxU32 i = 0; i < numShapes; i++)
         {
             actor->getShapes(&shapePtr, 1, i);
-            // ignore trigger shapes for rigid shapes report
-            if (shapePtr->getFlags() & PxShapeFlag::eTRIGGER_SHAPE)
+            // ignore trigger shapes for rigid shapes report. A standalone shape records its
+            // creation-time trigger decision, so a trigger switched off through
+            // physics:collisionEnabled (eTRIGGER_SHAPE cleared) still stays out of the mass.
+            bool isTriggerShape = (shapePtr->getFlags() & PxShapeFlag::eTRIGGER_SHAPE);
+            const InternalDatabase::Record& rec = db.getRecords()[size_t(shapePtr->userData)];
+            if (rec.mType == ePTShape && rec.mInternalPtr)
+                isTriggerShape = ((const InternalShape*)rec.mInternalPtr)->mIsTrigger;
+            if (isTriggerShape)
             {
                 hasTriggers = true;
                 continue;
@@ -5552,22 +5565,17 @@ bool PhysXUsdPhysicsInterface::updateTransform(const AttachedStage& attachedStag
     else if (internalType == ePTCct)
     {
         PxController* cct = (PxController*)objectRecord;
-        InternalDatabase::Record& cctRec = db.getRecords()[(size_t)objectId];
-        InternalCct* intCct = (InternalCct*)cctRec.mInternalPtr;
-        const float scaleEpsilon = 1e-3f;
-
-        if (scaleProvided)
-        {
-            if ((fabsf(scale.x - intCct->mScale.x) > scaleEpsilon) ||
-                (fabsf(scale.y - intCct->mScale.y) > scaleEpsilon) ||
-                (fabsf(scale.z - intCct->mScale.z) > scaleEpsilon))
-            {
-                // A.B. if scale changed we need to reconstruct
-                return false;
-            }
-        }
-
+        // A scale edit does not rebuild a controller. The position still applies.
         cct->setPosition(PxExtendedVec3(translation.x, translation.y, translation.z));
+        // move() leaves a kinematic target. The next step integrates that target, so a
+        // position edit has to move the target too or the step puts the controller back.
+        if (PxRigidDynamic* actor = cct->getActor())
+        {
+            PxTransform target = actor->getGlobalPose();
+            actor->getKinematicTarget(target);
+            target.p = translation;
+            actor->setKinematicTarget(target);
+        }
     }
     else if (internalType == ePTXformActor)
     {

@@ -38,15 +38,15 @@ public surface around it.
   (REQ-READ-SDF-001 AC-7), tensors on a device other than the scene's, a query kept across `detach_ovstage`, a
   handoff that cannot be honored) fails the task with the runtime's message, which
   `ovphysx_get_last_task_error` returns; `out` is complete when the task completes.
-- AC-3: **Legacy pointer.** The SDF view's C and Python documentation names the successor.
+- AC-3: **Legacy pointer.** The SDF view's C and Python documentation names the successor. The five compiler deprecation messages on the SDF-view functions and the Python `create_sdf_view` `DeprecationWarning` each name `ovphysx_evaluate_sdf_shapes` / `evaluate_sdf_shapes` and keep the `ovphysx SDF views are deprecated` prefix.
 - AC-4: **Python.**
   `PhysX.evaluate_sdf_shapes(points, out, *, prim_paths=None, pattern=None, cuda_stream=0, cuda_wait_event=0)`
   takes DLPack-compatible arrays, opens an SDF_SHAPE query over the selection, waits for the evaluation and
   releases the query. `cuda_stream` and `cuda_wait_event` are the producer handoff, as for
   `WriteSession.commit`. It has no count accessor: N is the arrays' first dimension, and a mismatch raises
-  `RuntimeError` naming the shape count. An empty pattern or a non-C-contiguous array raises `ValueError`; a
-  pattern with an embedded NUL or an oversized component, host arrays, N above 65535 or N x Q above 2^31 - 1, or
-  a runtime refusal raise `RuntimeError`.
+  `RuntimeError` naming the shape count. An empty pattern, an empty `prim_paths` list with no pattern, or a
+  non-C-contiguous array raises `ValueError`; a pattern with an embedded NUL or an oversized component, host
+  arrays, N above 65535 or N x Q above 2^31 - 1, or a runtime refusal raise `RuntimeError`.
 
 ## Test References
 

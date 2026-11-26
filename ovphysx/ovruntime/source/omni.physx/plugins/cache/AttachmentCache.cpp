@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /** @implements REQ-CACHE-ATTACH-001
- * @covers AC-20 AC-18 AC-17 AC-16 AC-15 AC-14 AC-13 AC-12 AC-11 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8 AC-9
+ * @covers AC-21 AC-20 AC-18 AC-17 AC-16 AC-15 AC-14 AC-13 AC-12 AC-11 AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7 AC-8 AC-9
  * @implements REQ-CACHE-INITIAL-001
  * @covers AC-1 AC-2 AC-3 AC-4 AC-7
  * @implements REQ-CACHE-UPDATE-001
@@ -157,6 +157,31 @@ void logUnsupported(bool insertion, const char* kind, std::string_view name)
         CARB_LOG_VERBOSE("Compiled stage cache bypassed: unsupported %s %.*s", kind, int(name.size()), name.data());
     else
         CARB_LOG_INFO("Compiled stage cache bypassed: unsupported %s %.*s", kind, int(name.size()), name.data());
+}
+// Whether the stage applies a schema the contract keeps out of the cache, asked before
+// anything is captured: a count-only query over the contract's names, which reads no rows
+// and builds no source cache. A stage that does loads ordinarily at once, for the cost of
+// that query, instead of capturing and hashing inputs the lookup would only discard.
+// It answers for the exact names only. A custom plugin schema, an instance of a multi-apply
+// schema, a prim type and a query that fails are left to eligibleCaptured().
+bool appliesUncachedSchema(const omni::physics::ovstage::OvstageSource& source)
+{
+    static const char* const names[] = {
+#define POPULATION_UNCACHED_API_SCHEMA(api) api,
+#include <omni/physics/ovstage/PopulationReads.inl>
+    };
+    if (!source.stageHasAnyExactSchema(names, std::size(names)).value_or(false))
+        return false;
+    // The query counts over all the names. Name one for the log, as eligibleCaptured() does.
+    for (const char* name : names)
+    {
+        if (source.stageHasAnyExactSchema(&name, 1).value_or(false))
+        {
+            logUnsupported(false, "schema", name);
+            break;
+        }
+    }
+    return true;
 }
 // The selected snapshot already validated representation, sealing and prototype
 // exclusion. Classify the distinct type and schema names its capture recorded while
@@ -348,6 +373,10 @@ bool readWholeStageScene(usdparser::AttachedStage& owner,
                          const omni::physics::ovstage::OvstageSource& source,
                          usdparser::PhysxSceneDesc& desc)
 {
+    // These are the attachment's first reads of the source, ahead of the load's own
+    // windows. They build its instancing and hierarchy caches; inside this window
+    // those answer for a leaf without a whole-stage query per prim.
+    const HierarchyRead read{ source };
     std::vector<omni::physics::parse::ObjectKey> scenes;
     if (!source.queryPrimTypeKeys("PhysicsScene", scenes) || scenes.size() != 1 ||
         !source.isA(scenes.front(), source.internToken("PhysicsScene")))
@@ -400,6 +429,8 @@ struct AttachmentCache::Impl
     // Started by beginRestore(): the capture's first query, or for a large stage the scene
     // it read, created by restore(), and the capture continuing on a worker.
     bool begun = false;
+    // beginRestore() found a schema the cache cannot hold: restore() bypasses without a capture.
+    bool unsupported = false;
     std::shared_ptr<omni::physics::ovstage::PhysicsInputSnapshot::StageQuery> stageQuery;
     std::optional<usdparser::PhysxSceneDesc> sceneDesc;
     std::future<std::shared_ptr<omni::physics::ovstage::PhysicsInputSnapshot>> capture;
@@ -465,6 +496,12 @@ void AttachmentCache::beginRestore()
         const auto* source = dynamic_cast<const omni::physics::ovstage::OvstageSource*>(c.owner.getSource());
         if (!source || !c.owner.compiledInsertionStore())
             return;
+        // A stage the cache cannot hold captures nothing (restore() reports eBypassed).
+        if (appliesUncachedSchema(*source))
+        {
+            c.unsupported = true;
+            return;
+        }
         // The capture's own first query counts the stage's prims. A smaller stage, or one
         // whose scene simulates on the CPU, continues from it in restore(), on the
         // attaching thread.
@@ -546,6 +583,11 @@ AttachmentCache::Restore AttachmentCache::restore()
         // capture before the attach acquired PhysX resources; for a large stage
         // the scene is created while it runs on a worker.
         beginRestore();
+        if (c.unsupported)
+        {
+            c.bypass();
+            return Restore::eMiss;
+        }
         if (c.sceneDesc)
             prepareWholeStageScene(c.owner, *c.sceneDesc, changing);
         c.sceneDesc.reset();

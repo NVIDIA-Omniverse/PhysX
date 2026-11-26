@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2018-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+// @implements REQ-SIM-PROFILER-002
+// @covers AC-2
+
 #pragma once
 
 #include <carb/Defines.h>
@@ -17,9 +20,11 @@
 class ScopedProfile
 {
 public:
-    ScopedProfile(const char* profileZone) : mProfileZone(profileZone)
+    ScopedProfile(const char* profileZone)
+        : mProfileZone(profileZone),
+          mStarted(omni::physx::OmniPhysX::getInstance().isOmniPhysXProfilingEnabled())
     {
-        if (omni::physx::OmniPhysX::getInstance().isOmniPhysXProfilingEnabled())
+        if (mStarted)
         {
             mStartTime = Time::getCurrentCounterValue();
         }
@@ -28,7 +33,7 @@ public:
     ~ScopedProfile()
     {
 
-        if (omni::physx::OmniPhysX::getInstance().isOmniPhysXProfilingEnabled())
+        if (mStarted && omni::physx::OmniPhysX::getInstance().isOmniPhysXProfilingEnabled())
         {
             const uint64_t endTime = Time::getCurrentCounterValue();
             const float timeInMs = Time::getCounterFrequency().toTensOfNanos(endTime - mStartTime) / (100.0f * 1000.0f);
@@ -39,6 +44,7 @@ public:
 
     uint64_t mStartTime;
     const char* mProfileZone;
+    const bool mStarted;
 };
 
 #define PHYSICS_PROFILE(zoneName) ScopedProfile scopedProfileZone(zoneName)
@@ -69,9 +75,11 @@ public:
 class ScopedPrintfProfile
 {
 public:
-    ScopedPrintfProfile(const char* profileZone) : mProfileZone(profileZone)
+    ScopedPrintfProfile(const char* profileZone)
+        : mProfileZone(profileZone),
+          mStarted(omni::physx::OmniPhysX::getInstance().isOmniPhysXProfilingEnabled())
     {
-        if (omni::physx::OmniPhysX::getInstance().isOmniPhysXProfilingEnabled())
+        if (mStarted)
         {
             mStartTime = Time::getCurrentCounterValue();
         }
@@ -80,7 +88,7 @@ public:
     ~ScopedPrintfProfile()
     {
 
-        if (omni::physx::OmniPhysX::getInstance().isOmniPhysXProfilingEnabled())
+        if (mStarted && omni::physx::OmniPhysX::getInstance().isOmniPhysXProfilingEnabled())
         {
             const uint64_t endTime = Time::getCurrentCounterValue();
             const float timeInMs = Time::getCounterFrequency().toTensOfNanos(endTime - mStartTime) / (100.0f * 1000.0f);
@@ -90,6 +98,7 @@ public:
 
     uint64_t mStartTime;
     const char* mProfileZone;
+    const bool mStarted;
 };
 
 #define PHYSICS_PRINTF_PROFILE(zoneName) ScopedPrintfProfile scopedPrintfProfileZone(zoneName)

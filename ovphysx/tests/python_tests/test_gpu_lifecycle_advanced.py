@@ -10,6 +10,9 @@
 # @implements REQ-CAPI-WRITE-001
 # @covers AC-1 AC-5a AC-9
 # @maps_to TEST-CAPI-WRITE-001
+# @implements REQ-CAPI-WARMUP-001
+# @covers AC-2
+# @maps_to TEST-CAPI-WARMUP-001
 # PARTIALLY DEPRECATED (tensor-binding-deprecation): test_prim_paths_gpu_binding and test_prim_paths_gpu_zero_count_binding exercise the binding's own prim_paths / count accessors, which retire with the binding and have no session-read equivalent. The warmup-read and GPU-without-DirectGPU tests here use PhysX.read_sync, and the ContactBinding tests are a separate API that stays.
 
 """GPU-mode lifecycle and state-management tests.
@@ -81,6 +84,59 @@ def test_warmup_multiple_calls_idempotent(physx_sdk):
 
     # State must still be usable: a read session opens and yields the rigid-body poses.
     assert read_rigid_body_poses(physx_sdk).shape[0] > 0, "expected rigid-body poses after warmup"
+
+
+def test_warmup_keeps_gpu_initialization_with_cpu_scene(physx_sdk, tmp_path):
+    """A mixed attachment initializes GPU bodies and still advances its CPU scene."""
+    from ovphysx.types import SimObjectType
+
+    scene = tmp_path / "mixed.usda"
+    scene.write_text('''#usda 1.0
+def Xform "World"
+{
+    def PhysicsScene "A_cpu" (prepend apiSchemas = ["PhysxSceneAPI"])
+    {
+        bool physxScene:enableGPUDynamics = false
+        uniform token physxScene:broadphaseType = "MBP"
+        vector3f physics:gravityDirection = (0, 0, -1)
+        float physics:gravityMagnitude = 10
+    }
+    def Sphere "cpu_body" (prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI"])
+    {
+        rel physics:simulationOwner = </World/A_cpu>
+        double3 xformOp:translate = (0, 0, 3)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def PhysicsScene "Z_gpu" (prepend apiSchemas = ["PhysxSceneAPI"])
+    {
+        bool physxScene:enableGPUDynamics = true
+        uniform token physxScene:broadphaseType = "GPU"
+    }
+    def Sphere "gpu_body" (prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsCollisionAPI"])
+    {
+        rel physics:simulationOwner = </World/Z_gpu>
+        double3 xformOp:translate = (1, 2, 3)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+''', encoding="utf-8")
+    load_usd_with_ovstage(physx_sdk, str(scene))
+    physx_sdk.wait_all()
+    physx_sdk.warmup()
+    with physx_sdk.read_sync(SimObjectType.RIGID_BODY, ["position"], pattern="/World/gpu_body") as result:
+        assert len(result.groups) == 1
+        assert result.groups[0].prim_count == 1
+        position = result.groups[0].tensors[0]
+        assert position.device.is_cuda
+        np.testing.assert_allclose(position.numpy(), [[1, 2, 3]], atol=1e-6)
+    with physx_sdk.read_sync(SimObjectType.RIGID_BODY, ["linearVelocity"], pattern="/World/cpu_body") as result:
+        assert len(result.groups) == 1
+        assert result.groups[0].prim_count == 1
+        velocity = result.groups[0].tensors[0]
+        assert velocity.device.is_cpu
+        # Gravity over the retained 1 ns warmup is observable even though the
+        # position increment is smaller than float precision at the authored height.
+        np.testing.assert_allclose(velocity.numpy(), [[0, 0, -1e-8]], rtol=1e-5, atol=1e-12)
 
 
 def test_warmup_after_reset_triggers_again(physx_sdk):

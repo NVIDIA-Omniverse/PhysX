@@ -60,6 +60,7 @@
 * Collision detection now waits for poses set through `PxDirectGPUAPI::setRigidDynamicData()` with a `startEvent`. Previously, if the event completed only after the next simulation step had started, collision detection in that step could use the poses from before the write.
 * Under `PxSceneFlag::eENABLE_GPU_DYNAMICS`, a box or a convex mesh on a height field, or near the border of a triangle mesh, could get a contact far deeper than its own size, typically while it slid or turned, and was then thrown away. The contacts came from a separating axis almost parallel to a triangle, taken from an edge on the far side of that triangle. With `PxSceneFlag::eENABLE_PCM` on the CPU, such an axis could give a box or a convex mesh near the border of a triangle mesh contacts whose normal was parallel to the mesh.
 * With `PxSceneFlag::eENABLE_PCM` on the CPU, a box or a convex mesh on a triangle mesh or a height field could get contacts with a positive separation and a normal far from the mesh normal, for example parallel to a flat mesh, which could push it sideways or stop it while it slid. They came from triangles next to the shape that share only a vertex with the triangles it touches, including at the border of a mesh.
+* Under `PxSceneFlag::eENABLE_DIRECT_GPU_API`, adding a `PxAggregate` whose actors have no shapes to a scene that has already been simulated could cause an out-of-bounds GPU memory access in the next simulation step. If the scene had no shapes at all, that step failed with CUDA error 700.
 
 ### Changed
 

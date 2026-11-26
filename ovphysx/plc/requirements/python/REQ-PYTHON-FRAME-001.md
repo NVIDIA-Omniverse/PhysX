@@ -103,15 +103,13 @@ re-ingest its own output as an authored edit. The utility never calls
   DirectGPU rigid bodies, articulation links, kinematic bodies driven by
   time-sampled transforms) is overwritten with the
   creation scale; it reaches `sim:worldScale` only when the caller selected it.
-  A character controller's matrix uses its prim orientation, as in
-  REQ-CAPI-OVSTAGE-OUTPUT-001 AC-2.
+  While its up axis is unchanged, a character controller's matrix uses its
+  creation local-to-world rotation, as in REQ-CAPI-OVSTAGE-OUTPUT-001 AC-2.
   Vehicle-wheel pairs are combined with signed scale derived from the current
   source world matrix using the same scale decomposition as ovphysx. Shear is
   dropped by that decomposition. Each pair writes one float64 row-vector
   `omni:fabric:worldMatrix` per prim with MATRIX semantic;
   neither `omni:xform` nor `omni:resetXformStack` is written directly.
-  A character controller's matrix uses its prim orientation, with the
-  capsule-axis correction applied by the physics read.
 
   A rigid-body point instancer emits an array `positions`/`orientations` pair
   keyed by its single prim. The utility preserves slots whose read orientation

@@ -183,6 +183,7 @@
  * Type: f32; units: dimensionless; frame: body.
  * Read: fixed, shape [objects], 4 lanes; xyzw; residency: host.
  * Write: fixed, shape [objects], 4 lanes; xyzw; residency: host.
+ * For a character-controller row, this rotation is in the reported orientation frame. Composing it with orientation recovers the actor mass frame.
  *
  * ARTICULATION_LINK (default): COM frame rotation.
  * Type: f32; units: dimensionless; frame: body.
@@ -197,6 +198,7 @@
  * Type: f32; units: distance; frame: body.
  * Read: fixed, shape [objects], 3 lanes; residency: host.
  * Write: fixed, shape [objects], 3 lanes; residency: host.
+ * For a character-controller row, this offset is in the reported orientation frame.
  *
  * ARTICULATION_LINK (default): COM offset.
  * Type: f32; units: distance; frame: body.
@@ -1113,6 +1115,7 @@
  * Type: f32; units: mass * distance^2; frame: center_of_mass.
  * Read: fixed, shape [objects], 9 lanes; column major; residency: host.
  * Write: fixed, shape [objects], 9 lanes; column major; residency: host.
+ * For a character-controller row, this tensor is in the reported orientation frame. Composing it with orientation recovers the actor inertia.
  *
  * ARTICULATION_LINK (default): inertia tensor.
  * Type: f32; units: mass * distance^2; frame: center_of_mass.
@@ -1126,6 +1129,7 @@
  * RIGID_BODY (default): inverse inertia.
  * Type: f32; units: 1 / (mass * distance^2); frame: center_of_mass.
  * Read: fixed, shape [objects], 9 lanes; column major; residency: host.
+ * For a character-controller row, this tensor is in the reported orientation frame, the same frame as inertia.
  *
  * ARTICULATION_LINK (default): inverse inertia.
  * Type: f32; units: 1 / (mass * distance^2); frame: center_of_mass.
@@ -1552,7 +1556,7 @@
  * Type: f32; units: dimensionless; frame: world.
  * Read: fixed, shape [objects], 4 lanes; xyzw; residency: scene_device; requires @ref ovphysx_io_directgpu_warmup "DirectGPU warmup".
  * Write: fixed, shape [objects], 4 lanes; xyzw; residency: scene_device; requires @ref ovphysx_io_directgpu_warmup "DirectGPU warmup".
- * For a character-controller row, reads return the controller prim's world orientation with the capsule-axis correction applied, as in native prim write-back. Character-controller proxies are excluded from rigid-body writes; use CHARACTER_CONTROLLER move.
+ * For a character-controller row, reads return the prim's creation local-to-world rotation while the up axis is unchanged, with the same correction as native prim write-back. Later transform edits do not update it. Character-controller proxies are excluded from rigid-body writes; use CHARACTER_CONTROLLER move.
  *
  * ARTICULATION_LINK (default): link rotation.
  * Type: f32; units: dimensionless; frame: world.
@@ -2162,7 +2166,7 @@
  * RIGID_BODY (default): signed world scale the body was created with (read-only).
  * Type: f32; units: dimensionless; frame: world.
  * Read: fixed, shape [objects], 3 lanes; residency: scene_device; requires @ref ovphysx_io_directgpu_warmup "DirectGPU warmup".
- * The scale physics built the body's collision shapes with: the parser's signed decomposition of the body's world transform when the body was created (a replicated clone copies its source's). PhysX carries no scale. Composes with position and orientation (same physics frame) into the body's world matrix, including a character controller's: its orientation includes the capsule-axis correction and its scale keeps the controller prim's authored axes. Constant for the body's lifetime. A scale edit (a USD edit or an OVStage transform change) recreates a CPU-scene body, kinematic or dynamic, which stores the new scale; character controllers, DirectGPU bodies and kinematic bodies driven by time-sampled transforms do not apply the edit, so they keep simulating, and reporting, the creation scale until the prim is removed and re-added or the stage is reattached. DirectGPU serves it from a stored device copy, beside the pose. No point-instancer array form.
+ * The scale physics built the body's collision shapes with: the parser's signed decomposition of the body's world transform when the body was created (a replicated clone copies its source's). PhysX carries no scale. Composes with position and orientation (same physics frame) into the body's world matrix, including a character controller's: while its up axis is unchanged, its orientation is the prim's creation local-to-world rotation and its scale is the decomposed creation scale. Under shear, rotation and diagonal scale cannot reproduce the original matrix, and the scale decomposition can differ from USD's. Constant for the body's lifetime. A scale edit (a USD edit or an OVStage transform change) recreates a CPU-scene body, kinematic or dynamic, which stores the new scale; character controllers, DirectGPU bodies and kinematic bodies driven by time-sampled transforms do not apply the edit, so they keep simulating, and reporting, the creation scale until the prim is removed and re-added or the stage is reattached. DirectGPU serves it from a stored device copy, beside the pose. No point-instancer array form.
  *
  * ARTICULATION_LINK (default): signed world scale the body was created with (read-only).
  * Type: f32; units: dimensionless; frame: world.

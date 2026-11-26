@@ -14,7 +14,7 @@ Sphere geometry. With PhysicsCollisionAPI applied it becomes a [PhysX](glossary.
 
 ## What USD population writes
 
-Geometry attributes of a Gprim are published only from the curated list (size, radius, height, axis, points, faceVertexIndices, faceVertexCounts, holeIndices, orientation, doubleSided) and only when the prim carries a shape-consuming API such as PhysicsCollisionAPI. For a Sphere that is exactly radius. extent and normals are never published. A Sphere without a shape API gets a row only as an ancestor or relationship target, with no geometry.
+Geometry attributes of a Gprim are published only from the curated list (size, radius, height, axis, points, faceVertexIndices, faceVertexCounts, holeIndices, orientation, doubleSided) on shape-consuming APIs such as PhysicsCollisionAPI, direct Gprim children of non-Gprim colliders, and Boundable targets of physics relationships. The Sphere radius is selected. extent and normals are never published. A Sphere included only as an ancestor has no geometry selected.
 
 ## Columns
 

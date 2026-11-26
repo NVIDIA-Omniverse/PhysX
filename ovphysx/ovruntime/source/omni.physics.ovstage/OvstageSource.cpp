@@ -6,7 +6,7 @@
  * @covers AC-3 AC-4 AC-5
  */
 /** @implements REQ-CACHE-ATTACH-001
- * @covers AC-3 AC-9 AC-10
+ * @covers AC-3 AC-9 AC-10 AC-21
  */
 
 /**
@@ -1385,14 +1385,34 @@ bool OvstageSource::buildPhysicsInstancingCache() const
 
     // Many external colliders (e.g. all instance proxies) would mean one live child
     // query per key below; past this point the whole-stage child cache is cheaper.
+    // A cache this call builds is as current as those live queries would be: both
+    // read under the source lock held here. Its leaf answers therefore hold for the
+    // checks below as they do inside a bulk-read window. Without that, a caller with
+    // no window open still paid one whole-stage query per leaf collider. A cache
+    // built earlier keeps the window rule: outside one it may predate a structural edit.
+    bool builtChildCache = false;
     if (externalCollisionKeys.size() > 64)
     {
         DescriptorPhaseTimer childTimer(reportStats ? &childSeconds : nullptr);
+        const bool alreadyBuilt = mChildCacheBuilt;
         buildChildCache();
+        builtChildCache = !alreadyBuilt && mChildCacheComplete;
     }
 
     if (!externalCollisionKeys.empty())
     {
+        struct RestoreBulkRead
+        {
+            bool& flag;
+            const bool previous;
+            ~RestoreBulkRead()
+            {
+                flag = previous;
+            }
+        } restoreBulkRead{ mHierarchyBulkRead, mHierarchyBulkRead };
+        if (builtChildCache)
+            mHierarchyBulkRead = true;
+
         // A scoped per-key lookup, not buildChildCache(): this only needs a
         // leaf/non-leaf check on the (typically few) external collision keys
         // themselves, not the whole stage's edge set. forEachChildScopedRaw
@@ -2721,29 +2741,66 @@ void OvstageSource::withSubtreeHierarchy(ObjectKey root, const std::function<voi
         return;
     }
 
-    // A temporary, fresh cache for this subtree only. The callback runs under
-    // the same recursive source lock as forEachChild, and cannot publish this
-    // snapshot as a persistent cache for later binding requests.
+    // The source's own whole-stage hierarchy, once complete, is the stage as of the change
+    // feed's last drain: built at load or by the first child lookup, then patched by every
+    // structural range the feed drains, or dropped when it cannot be patched. A scope walks
+    // it as it is. Reading the subtree again for every scope cost seconds per pattern
+    // binding on a large stage, and the objects a binding resolves to are those of that
+    // same drain. A sealed edit the feed has not drained is therefore not visible here.
+    if (mChildCacheBuilt && mChildCacheComplete && !mChildCacheScoped)
+    {
+        struct RestoreRead
+        {
+            const OvstageSource& source;
+            decltype(mScopedLiveChildMemo) liveChildMemo;
+            bool bulk;
+            bool liveMemoActive;
+            ~RestoreRead()
+            {
+                source.mScopedLiveChildMemo = std::move(liveChildMemo);
+                source.mHierarchyBulkRead = bulk;
+                source.mScopedLiveChildMemoActive = liveMemoActive;
+            }
+        } restore{ *this, std::move(mScopedLiveChildMemo), mHierarchyBulkRead, mScopedLiveChildMemoActive };
+        mHierarchyBulkRead = true;
+        // A parent the hierarchy does not know, such as a path that names no prim, still
+        // needs a live query; answer each one once per scope.
+        mScopedLiveChildMemo.clear();
+        mScopedLiveChildMemoActive = true;
+        visit();
+        return;
+    }
+
+    // No complete hierarchy to walk: a temporary, fresh cache for this subtree only. The
+    // callback runs under the same recursive source lock as forEachChild, and cannot
+    // publish this snapshot as a persistent cache for later binding requests.
     struct RestoreHierarchy
     {
         const OvstageSource& source;
         decltype(mChildCache) children;
         decltype(mParentHandleCache) parents;
         decltype(mDescendantCache) descendants;
+        decltype(mScopedLiveChildMemo) liveChildMemo;
         bool built;
         bool complete;
+        bool scoped;
         bool bulk;
+        bool liveMemoActive;
         ~RestoreHierarchy()
         {
             source.mChildCache = std::move(children);
             source.mParentHandleCache = std::move(parents);
             source.mDescendantCache = std::move(descendants);
+            source.mScopedLiveChildMemo = std::move(liveChildMemo);
             source.mChildCacheBuilt = built;
             source.mChildCacheComplete = complete;
+            source.mChildCacheScoped = scoped;
             source.mHierarchyBulkRead = bulk;
+            source.mScopedLiveChildMemoActive = liveMemoActive;
         }
     } restore{ *this, std::move(mChildCache), std::move(mParentHandleCache), std::move(mDescendantCache),
-               mChildCacheBuilt, mChildCacheComplete, mHierarchyBulkRead };
+               std::move(mScopedLiveChildMemo), mChildCacheBuilt, mChildCacheComplete, mChildCacheScoped,
+               mHierarchyBulkRead, mScopedLiveChildMemoActive };
     mChildCacheBuilt = false;
     mChildCacheComplete = false;
     buildChildCache(rootPath);
@@ -2754,13 +2811,21 @@ void OvstageSource::withSubtreeHierarchy(ObjectKey root, const std::function<voi
         mChildCache = restore.children;
         mParentHandleCache = restore.parents;
         mDescendantCache = restore.descendants;
+        mScopedLiveChildMemo = restore.liveChildMemo;
         mChildCacheBuilt = restore.built;
         mChildCacheComplete = restore.complete;
         mHierarchyBulkRead = restore.bulk;
+        mScopedLiveChildMemoActive = restore.liveMemoActive;
     }
     else
     {
+        // A scope nested in this one must not take the subtree for the whole stage.
+        mChildCacheScoped = true;
         mHierarchyBulkRead = true;
+        // Parents outside the subtree, such as the prototype behind each instance the
+        // walk enters, still need a live query; answer each one once per scope.
+        mScopedLiveChildMemo.clear();
+        mScopedLiveChildMemoActive = true;
     }
     visit();
 }
@@ -2881,7 +2946,26 @@ void OvstageSource::forEachChildRaw(uint64_t parent, const std::function<void(ui
     if (!mInstance || !mDict)
         return;
 
-    liveQueryDirectChildrenRaw(parent, parentPath, emitChild);
+    if (!mScopedLiveChildMemoActive)
+    {
+        liveQueryDirectChildrenRaw(parent, parentPath, emitChild);
+        return;
+    }
+
+    // Inside a complete scope the hierarchy does not change, so reuse this parent's
+    // earlier answer. Only an authoritative read is kept; a failed one is retried.
+    // Keyed like emitChild's dedup, so aliases of one prim share one query.
+    const uint64_t parentCanonical = canonicalHandleRaw(parent);
+    const uint64_t memoKey = parentCanonical ? parentCanonical : parent;
+    std::vector<uint64_t> children;
+    const auto memo = mScopedLiveChildMemo.find(memoKey);
+    if (memo != mScopedLiveChildMemo.end())
+        children = memo->second;
+    else if (liveQueryDirectChildrenRaw(parent, parentPath, [&children](uint64_t child) { children.push_back(child); }))
+        mScopedLiveChildMemo.emplace(memoKey, children);
+    // Emit from a copy: a callback may walk on and add entries for other parents.
+    for (const uint64_t child : children)
+        emitChild(child);
 }
 
 bool OvstageSource::forEachChildScopedRaw(uint64_t parent, const std::function<void(uint64_t)>& cb) const
@@ -4819,9 +4903,11 @@ void OvstageSource::invalidateHierarchyCache() const
     std::lock_guard<std::recursive_mutex> lock(mMutex);
     mChildCacheBuilt = false;
     mChildCacheComplete = false;
+    mChildCacheScoped = false;
     mChildCache.clear();
     mDescendantCache.clear();
     mParentHandleCache.clear();
+    mScopedLiveChildMemo.clear();
     mExistsMemo.clear();
 }
 
@@ -5384,11 +5470,13 @@ ovstage_ordinal_t OvstageSource::readOrdinal() const
     return mReadOrdinal;
 }
 
-bool OvstageSource::primTypeTokenRaw(uint64_t raw, TokenId& out, bool* readComplete) const
+bool OvstageSource::primTypeTokenRaw(uint64_t raw, TokenId& out, bool* readComplete, bool* untyped) const
 {
     std::lock_guard<std::recursive_mutex> lock(mMutex);
     if (readComplete)
         *readComplete = true;
+    if (untyped)
+        *untyped = false;
     raw = readHandleRaw(raw);
     if (!raw || !mDict)
         return false;
@@ -5457,6 +5545,9 @@ bool OvstageSource::primTypeTokenRaw(uint64_t raw, TokenId& out, bool* readCompl
     {
         return resolve(ovxToken(tokenToString(v.tok)).raw_id);
     }
+    // Both reads completed and neither column holds a type for this prim.
+    if (untyped)
+        *untyped = !(v.kind == AttrValue::Kind::eInt && v.i != 0);
     return false;
 }
 
@@ -5586,13 +5677,49 @@ std::optional<bool> OvstageSource::stageHasAnySchema(const char* const* schemaNa
         return false;
     }
 
+    bool anyUnqualified = false;
+    bool queried = false;
+    const std::optional<bool> exact = exactSchemaPresence(schemaNames, nameCount, anyUnqualified, queried);
+    if (!exact.has_value())
+        return std::nullopt;
+    if (*exact)
+    {
+        // Only an exact OR that a query answered is retained.
+        if (queried && !includeMultiApplyInstances)
+            mExactSchemaPresence.insert(std::move(exactPresenceKey));
+        return true;
+    }
+    if (!includeMultiApplyInstances || !anyUnqualified)
+        return false;
+
+    // Unqualified multi-apply bases: applied iff any "<base>:<instance>" is applied.
+    if (!ensureSchemaVocabulary())
+        return std::nullopt;
+    for (size_t i = 0; i < nameCount; ++i)
+    {
+        if (!schemaNames[i] || std::string_view(schemaNames[i]).find(':') != std::string_view::npos)
+            continue;
+        const TokenId base = doInternToken(schemaNames[i]);
+        if (base.valid() && mBaseInstanceMembership.count(base.id) != 0)
+            return true;
+    }
+    return false;
+}
+
+// The exact-name half of schema presence: the memoised memberships, then one count-only
+// CONTAINS query over the names nobody memoised. A negative answer memoises each of those
+// names' empty membership. `queried` is set when a query, not a memo, found a member.
+std::optional<bool> OvstageSource::exactSchemaPresence(const char* const* schemaNames, size_t nameCount,
+                                                       bool& anyUnqualified, bool& queried) const
+{
+    anyUnqualified = false;
+    queried = false;
     SourceReadProfile profile("schema_presence", 1, nameCount, schemaNames[0] ? schemaNames[0] : "-");
     // Memo first: a membership entry per name (from a query or a structural delta) answers the
     // exact-name half without a round trip; only names nobody memoised go to ovstage.
     std::vector<ovx_string_t> vals;
     std::vector<uint32_t> unmemoisedIds;
     vals.reserve(nameCount);
-    bool anyUnqualified = false;
     bool anyMemoisedMember = false;
     for (size_t i = 0; i < nameCount; ++i)
     {
@@ -5649,8 +5776,7 @@ std::optional<bool> OvstageSource::stageHasAnySchema(const char* const* schemaNa
             return std::nullopt;
         if (count >= 1)
         {
-            if (!includeMultiApplyInstances)
-                mExactSchemaPresence.insert(std::move(exactPresenceKey));
+            queried = true;
             return true; // cannot be attributed to one name; only the exact OR can be retained
         }
         // Nobody applies any of them: each unmemoised name's membership is exactly empty. A row
@@ -5661,21 +5787,37 @@ std::optional<bool> OvstageSource::stageHasAnySchema(const char* const* schemaNa
             mSchemaMayExistCache.emplace(id, false);
         }
     }
-    if (!includeMultiApplyInstances || !anyUnqualified)
-        return false;
-
-    // Unqualified multi-apply bases: applied iff any "<base>:<instance>" is applied.
-    if (!ensureSchemaVocabulary())
-        return std::nullopt;
-    for (size_t i = 0; i < nameCount; ++i)
-    {
-        if (!schemaNames[i] || std::string_view(schemaNames[i]).find(':') != std::string_view::npos)
-            continue;
-        const TokenId base = doInternToken(schemaNames[i]);
-        if (base.valid() && mBaseInstanceMembership.count(base.id) != 0)
-            return true;
-    }
     return false;
+}
+
+std::optional<bool> OvstageSource::stageHasAnyExactSchema(const char* const* schemaNames, size_t nameCount) const
+{
+    std::lock_guard<std::recursive_mutex> lock(mMutex);
+    if (!schemaNames || nameCount == 0)
+        return false;
+    if (!mInstance || !mDict)
+        return std::nullopt;
+    // A complete discovery pass answers without a query, and for a bare multi-apply base
+    // through its instances too.
+    if (mSchemaVocabularyComplete)
+    {
+        for (size_t i = 0; i < nameCount; ++i)
+        {
+            if (!schemaNames[i])
+                continue;
+            const TokenId token = doInternToken(schemaNames[i]);
+            const auto exact = mSchemaMembershipCache.find(token.id);
+            if (exact != mSchemaMembershipCache.end() && !exact->second.empty())
+                return true;
+            const auto base = mBaseInstanceMembership.find(token.id);
+            if (base != mBaseInstanceMembership.end() && !base->second.empty())
+                return true;
+        }
+        return false;
+    }
+    bool anyUnqualified = false;
+    bool queried = false;
+    return exactSchemaPresence(schemaNames, nameCount, anyUnqualified, queried);
 }
 
 bool OvstageSource::ensureSchemaVocabulary() const
@@ -7705,12 +7847,16 @@ bool OvstageSource::isA(ObjectKey keyIn, TokenId typeToken) const
         return false;
 
     // The prim's own authored type from the memo or one path-list read (the same column
-    // getTypeName reads); every candidate below is then a string compare. The 2-predicate filter
-    // query, a stage-side predicate evaluation per candidate, remains only for an unreadable column.
+    // getTypeName reads); every candidate below is then a string compare. A prim those reads
+    // found untyped matches no candidate, also without a query: a typeless child of every
+    // deformable body otherwise cost five whole-stage queries each. The 2-predicate filter
+    // query, a stage-side predicate evaluation per candidate, remains only for a type the
+    // reads returned but did not resolve, such as a renderer proxy's.
     std::string_view ownType;
     TokenId ownTypeToken{};
     bool complete = true;
-    if (primTypeTokenRaw(rawHandle(key), ownTypeToken, &complete))
+    bool untyped = false;
+    if (primTypeTokenRaw(rawHandle(key), ownTypeToken, &complete, &untyped))
         ownType = tokenToString(ownTypeToken);
     if (!complete)
         return false;
@@ -7719,6 +7865,8 @@ bool OvstageSource::isA(ObjectKey keyIn, TokenId typeToken) const
     {
         if (!ownType.empty())
             return ownType == primType;
+        if (untyped)
+            return false;
         isATypeQueryCounter().fetch_add(1, std::memory_order_relaxed);
         const ovx_string_t pathVal{ path.data(), path.size() };
         const ovx_string_t typeVal{ primType.data(), primType.size() };
@@ -8764,12 +8912,11 @@ void OvstageSource::getLocalToWorldRotationAndScale(ObjectKey key,
 void decomposeWorldTransform(const Matrix4d& wm, Matrix3d& outRotation, carb::Float3& outScale) noexcept
 {
     // omni::physx::decomposeMatrix (common/foundation/MatrixTools.h) reproduces
-    // GfTransform::GetRotation()/GetScale() to float precision, including the
-    // sign convention on reflections: a mirror scale reports all three scale
-    // components negative, matching Gf, rather than the always-non-negative
-    // length a per-row normalization would give. (Shear from non-uniform
-    // parent scale under rotation is still not separated by either
-    // decomposition -- a pre-existing, shared limitation.)
+    // GfTransform::GetRotation()/GetScale() to float precision for non-sheared
+    // transforms, including the sign convention on reflections: a mirror scale
+    // reports all three scale components negative. Under shear its polar
+    // decomposition can differ from GfTransform; a pose and diagonal scale
+    // cannot preserve the shear.
     ::physx::PxTransform pose;
     ::physx::PxVec3 scale;
     omni::physx::decomposeMatrix(pose, scale, wm.data);

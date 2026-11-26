@@ -322,6 +322,9 @@ class AttachedStage
 {
 public:
     RuntimeExecutionState execution;
+    // True while UsdLoad's registry publishes this owner under its handle. Written only
+    // under the registry mutex, so a lease holder can tell retirement without that lock.
+    std::atomic<bool> published{ false };
     // Access under this attachment's execution admission or destruction callback.
     std::unordered_map<uint64_t, std::weak_ptr<native::Drag>> interactionDrags;
     mutable std::unordered_map<omni::physics::parse::ObjectKey, CustomPhysXJoint*, omni::physics::parse::ObjectKey::Hash> customJoints;
@@ -857,10 +860,10 @@ public:
             ok = flushBufferedChanges(*this, 0.0f);
         }
         // A false holds the cursor uniformly, whichever kind drainRange meant: a partial-commit HOLD
-        // (correct -- retry the same range next drain) or an UNSERVABLE range (from below retained history,
-        // or a read failure). Those want OPPOSITE recoveries -- retry vs re-attach -- but drainRange returns
+        // (correct -- retry the same range next drain) or an UNSERVABLE range (a read failure, or an
+        // unknown retained-history frontier). Those want OPPOSITE recoveries -- retry vs re-attach -- but drainRange returns
         // one bool (see its doc), so an unservable range stalls here until a re-attach is triggered out of
-        // band. Distinguishing them in the result is the deferred re-attach work (ADR-0003 / ADR-0006 OQs).
+        // band. Distinguishing them in the result is the deferred re-attach work (ADR-0003 open questions).
         return ok;
     }
 

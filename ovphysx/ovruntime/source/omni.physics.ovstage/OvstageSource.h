@@ -6,7 +6,7 @@
  * @covers AC-3 AC-4
  */
 /** @implements REQ-CACHE-ATTACH-001
- * @covers AC-3 AC-9 AC-10
+ * @covers AC-3 AC-9 AC-10 AC-21
  */
 
 /**
@@ -902,7 +902,8 @@ private:
     void readPrimSchemaRow(uint64_t raw, const std::function<void(std::string_view)>& fn) const;
     // The prim's own usd-prim-type as a source TokenId: memo first, else a read (memoised).
     // False when the prim has no type column.
-    bool primTypeTokenRaw(uint64_t raw, TokenId& out, bool* complete = nullptr) const;
+    // `untyped`, when given, is set when the reads completed and found no type for the prim.
+    bool primTypeTokenRaw(uint64_t raw, TokenId& out, bool* complete = nullptr, bool* untyped = nullptr) const;
     // Purge one handle from every membership / per-prim memo (applyPrimRemoval helper).
     void purgeHandleFromMemos(uint64_t handle) const;
 
@@ -930,6 +931,15 @@ public:
     // including multi-apply bases, even when a complete vocabulary is already cached.
     std::optional<bool> stageHasAnySchema(const char* const* schemaNames, size_t nameCount,
                                         bool includeMultiApplyInstances = true) const;
+    // Whether any prim applies one of the named schemas under exactly that name: the
+    // memoised memberships, then one count-only CONTAINS query over the rest. It reads no
+    // rows and never builds the stage-wide vocabulary, so a bare multi-apply base matches
+    // its "<base>:<instance>" applications only when that vocabulary is already complete.
+    // False therefore means only that no prim carries one of these exact names. A negative
+    // answer memoises each name's empty membership, which later reads of that name reuse.
+    // The query resolves against the latest committed state, as stageHasAnySchema()'s does.
+    // nullopt when the answer could not be determined.
+    std::optional<bool> stageHasAnyExactSchema(const char* const* schemaNames, size_t nameCount) const;
 
 private:
     // One whole-stage read of the token-id column `column` at the read ordinal: fn(raw,
@@ -950,6 +960,9 @@ private:
     // forEachStageSchemaValue pass, memoized. Backs unqualified-base hasSchema() and
     // stageHasAnySchema() for bases whose instance names are arbitrary.
     bool ensureSchemaVocabulary() const;
+    // The exact-name half of stageHasAnySchema() and stageHasAnyExactSchema().
+    std::optional<bool> exactSchemaPresence(const char* const* schemaNames, size_t nameCount,
+                                            bool& anyUnqualified, bool& queried) const;
     mutable bool mSchemaVocabularyBuilt = false;
     mutable bool mSchemaVocabularyComplete = false;
     mutable std::unordered_map<uint32_t, std::unordered_set<uint64_t>> mBaseInstanceMembership;
@@ -1190,12 +1203,21 @@ private:
     // incomplete, forEachChild() falls back to that live query so post-attach
     // structural edits and retries are still observed.
     mutable bool mChildCacheComplete = false;
+    // Set while withSubtreeHierarchy() has a subtree-only cache installed in place of the
+    // whole-stage one, so that a nested scope reads its own subtree instead of trusting it.
+    mutable bool mChildCacheScoped = false;
     mutable std::unordered_map<uint64_t, std::vector<uint64_t>> mChildCache;
     mutable std::unordered_map<uint64_t, std::string> mPathStringCache;
     mutable std::unordered_map<std::string, uint64_t> mPathToHandleCache;
     mutable std::unordered_map<uint64_t, uint64_t> mCanonicalHandleCache;
     mutable std::unordered_map<uint64_t, uint64_t> mParentHandleCache;
     mutable std::unordered_map<uint64_t, std::vector<uint64_t>> mDescendantCache;
+    // The live child queries one withSubtreeHierarchy() callback has answered, keyed by
+    // canonical parent handle, while mScopedLiveChildMemoActive is set. A scope holds only its
+    // subtree, so without them every instance it walks queries its prototype again.
+    // Dropped with the scoped hierarchy when the callback returns.
+    mutable std::unordered_map<uint64_t, std::vector<uint64_t>> mScopedLiveChildMemo;
+    mutable bool mScopedLiveChildMemoActive = false;
 
     // Keep the cheap complete prototype-root list for suppressing private backing
     // prims. Normally expand only roots that back physics collision shapes; an

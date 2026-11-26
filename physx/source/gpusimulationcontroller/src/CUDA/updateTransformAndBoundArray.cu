@@ -47,6 +47,7 @@ extern "C" __global__ void mergeTransformCacheAndBoundArrayChanges(
 	PxsCachedTransform* PX_RESTRICT deviceTransforms,
 	const PxBounds3* PX_RESTRICT boundsArray,
 	const PxsCachedTransform* PX_RESTRICT transformsArray,
+	const PxU32 numTransforms,
 	const PxgBoundTransformUpdate* PX_RESTRICT changes,
 	const PxU32 numChanges,
 	const PxgShapeSim* PX_RESTRICT shapeSims,
@@ -75,7 +76,10 @@ extern "C" __global__ void mergeTransformCacheAndBoundArrayChanges(
 		{
 			PX_ASSERT(kind == PxgBoundTransformUpdate::eCOPY_FROM_CPU);
 			deviceBounds[index] = boundsArray[index];
-			deviceTransforms[index] = transformsArray[index];
+			// An aggregate has bounds but no transform cache entry. The transform cache covers only shape element IDs,
+			// so an aggregate's element ID can lie past its end, for example in a scene without shapes, where it is empty.
+			if (index < numTransforms)
+				deviceTransforms[index] = transformsArray[index];
 		}
 	}
 }

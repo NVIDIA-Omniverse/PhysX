@@ -243,20 +243,32 @@ inline constexpr ovx_string_t kStrings28[] = {
 inline constexpr ovx_string_t kStrings29[] = {
     { "customData:physics:localSpaceVelocities", 39 },
 };
-// stage metadata
+// is_a_type
 inline constexpr ovx_string_t kStrings30[] = {
+    { "Xformable", 9 },
+};
+// is_a_type
+inline constexpr ovx_string_t kStrings31[] = {
+    { "PhysicsJoint", 12 },
+};
+// has_name
+inline constexpr ovx_string_t kStrings32[] = {
+    { "physics:body0", 13 }, { "physics:body1", 13 },
+};
+// stage metadata
+inline constexpr ovx_string_t kStrings33[] = {
     { "metersPerUnit", 13 }, { "kilogramsPerUnit", 16 }, { "upAxis", 6 },
 };
 
 struct Description
 {
-    ovstage_population_prim_predicate_t prim[38];
-    ovstage_population_prim_predicate_t primTerms[26];
-    ovstage_population_property_predicate_t property[23];
+    ovstage_population_prim_predicate_t prim[42];
+    ovstage_population_prim_predicate_t primTerms[28];
+    ovstage_population_property_predicate_t property[24];
     ovstage_population_property_predicate_t propertyTerms[15];
     ovstage_population_expression_t expression[29];
     ovstage_population_derived_property_t derived[23] = {};
-    ovstage_population_selector_t selectors[8] = {};
+    ovstage_population_selector_t selectors[9] = {};
     ovstage_population_desc_t desc = {};
 
     Description()
@@ -387,10 +399,17 @@ struct Description
         propertyTerms[13] = property[21];
         propertyTerms[14] = property[6];
         property[22] = ovstage_population_property_predicate_or(&propertyTerms[13], 2);
-        prim[36] = ovstage_population_prim_predicate_is_instance();
+        prim[36] = ovstage_population_prim_predicate_is_a_type(kStrings30, 1);
+        prim[37] = ovstage_population_prim_predicate_is_a_type(kStrings31, 1);
+        property[23] = ovstage_population_property_predicate_has_name(kStrings32, 2);
+        prim[38] = ovstage_population_prim_predicate_is_targeted_by(&prim[37], &property[23]);
         primTerms[24] = prim[36];
-        primTerms[25] = prim[27];
-        prim[37] = ovstage_population_prim_predicate_and(&primTerms[24], 2); // physics_instance_root
+        primTerms[25] = prim[38];
+        prim[39] = ovstage_population_prim_predicate_and(&primTerms[24], 2); // joint_frame_target
+        prim[40] = ovstage_population_prim_predicate_is_instance();
+        primTerms[26] = prim[40];
+        primTerms[27] = prim[27];
+        prim[41] = ovstage_population_prim_predicate_and(&primTerms[26], 2); // physics_instance_root
         expression[28] = ovstage_population_expression_resolved_material_binding_strength({ "physics", 7 }, &prim[2]);
 
         derived[0].name = { "physxConvexGeometry:margin", 26 };
@@ -532,18 +551,25 @@ struct Description
         selectors[6].prim_metadata_paths = kStrings29;
         selectors[6].prim_metadata_path_count = 1;
 
+        // joint_frame_targets: Joint body relationship targets, for their transform alone: the parser moves the
+        // joint frame from the target's space into the resolved body's through the target's world transform, so a
+        // target without a row would read as identity and drop its offset and rotation. No property is read off the
+        // target, so a target another selector already selects gains nothing.
+        selectors[7].prim_predicate = prim[39];
+        selectors[7].property_predicate = property[7];
+
         // physics_instance_roots: Instance roots whose prototype reaches physics: a proxy below reads its binding
         // off the prototype's rows, where the root is not visible, so the root publishes the material it resolves
         // with the binding's purpose and strength. No property is read off the root.
-        selectors[7].prim_predicate = prim[37];
-        selectors[7].property_predicate = property[7];
-        selectors[7].derived_properties = &derived[20];
-        selectors[7].derived_property_count = 3;
+        selectors[8].prim_predicate = prim[41];
+        selectors[8].property_predicate = property[7];
+        selectors[8].derived_properties = &derived[20];
+        selectors[8].derived_property_count = 3;
 
         desc.domains = OVSTAGE_POPULATION_DOMAIN_NONE;
         desc.selectors = selectors;
-        desc.selector_count = 8;
-        desc.stage_metadata_paths = kStrings30;
+        desc.selector_count = 9;
+        desc.stage_metadata_paths = kStrings33;
         desc.stage_metadata_path_count = 3;
     }
 

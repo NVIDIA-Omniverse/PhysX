@@ -160,6 +160,43 @@ const char* BaseRigidBodyView::getUsdPrimPath(uint32_t rbIdx) const
     return nullptr;
 }
 
+namespace
+{
+bool identityQuaternion(const PxQuat& q)
+{
+    return q.x == 0.0f && q.y == 0.0f && q.z == 0.0f && q.w == 1.0f;
+}
+
+// Reported orientation is orientationFixup * actorQ. Mass columns are body-local in that
+// reported frame: an actor-frame vector is carried by conj(actorQ) * conj(fixup) * actorQ.
+// The fixup is identity for every body that is not a character controller, and this returns
+// that identity without a multiply so those reads stay bit-exact.
+PxQuat actorToReportedFrame(const PxQuat& orientationFixup, const PxQuat& actorQ)
+{
+    if (identityQuaternion(orientationFixup))
+        return PxQuat(PxIdentity);
+    return actorQ.getConjugate() * orientationFixup.getConjugate() * actorQ;
+}
+
+PxVec3 rotateVector(const PxQuat& q, const PxVec3& v)
+{
+    return identityQuaternion(q) ? v : q.rotate(v);
+}
+
+PxQuat rotateQuaternion(const PxQuat& frame, const PxQuat& q)
+{
+    return identityQuaternion(frame) ? q : frame * q;
+}
+
+PxMat33 rotateInertia(const PxQuat& q, const PxMat33& inertia)
+{
+    if (identityQuaternion(q))
+        return inertia;
+    const PxMat33 R{ q };
+    return R * inertia * R.getTranspose();
+}
+} // namespace
+
 bool BaseRigidBodyView::getMasses(const TensorDesc* dstTensor) const
 {
     CHECK_VALID_DATA_SIM_RETURN(mSimData, mSim, false);
@@ -231,14 +268,17 @@ bool BaseRigidBodyView::getCOMs(const TensorDesc* dstTensor) const
     float* dst = static_cast<float*>(dstTensor->data);
     for (PxU32 i = 0; i < mEntries.size(); i++)
     {
-        PxTransform comPose = mEntries[i].body->getCMassLocalPose();
-        *dst++ = comPose.p.x;
-        *dst++ = comPose.p.y;
-        *dst++ = comPose.p.z;
-        *dst++ = comPose.q.x;
-        *dst++ = comPose.q.y;
-        *dst++ = comPose.q.z;
-        *dst++ = comPose.q.w;
+        const PxTransform comPose = mEntries[i].body->getCMassLocalPose();
+        const PxQuat toReported = actorToReportedFrame(mEntries[i].orientationFixup, mEntries[i].body->getGlobalPose().q);
+        const PxVec3 p = rotateVector(toReported, comPose.p);
+        const PxQuat q = rotateQuaternion(toReported, comPose.q);
+        *dst++ = p.x;
+        *dst++ = p.y;
+        *dst++ = p.z;
+        *dst++ = q.x;
+        *dst++ = q.y;
+        *dst++ = q.z;
+        *dst++ = q.w;
     }
 
     return true;
@@ -263,12 +303,13 @@ bool BaseRigidBodyView::getInertias(const TensorDesc* dstTensor) const
     float* dst = static_cast<float*>(dstTensor->data);
     for (PxU32 i = 0; i < mEntries.size(); i++)
     {
+        const PxQuat toReported = actorToReportedFrame(mEntries[i].orientationFixup, mEntries[i].body->getGlobalPose().q);
         PxTransform comPose = mEntries[i].body->getCMassLocalPose();
         PxMat33 R{ comPose.q }; // the matrix that diagonalizes the inertia i.e. I = R * D * R'
         PxMat33 Rt = R.getTranspose();
 
         PxMat33 massSpaceDiagInertia = PxMat33::createDiagonal(mEntries[i].body->getMassSpaceInertiaTensor());
-        PxMat33 inertia = R * massSpaceDiagInertia * Rt;
+        PxMat33 inertia = rotateInertia(toReported, R * massSpaceDiagInertia * Rt);
 
         *dst++ = inertia.column0.x;
         *dst++ = inertia.column0.y;
@@ -303,12 +344,13 @@ bool BaseRigidBodyView::getInvInertias(const TensorDesc* dstTensor) const
     float* dst = static_cast<float*>(dstTensor->data);
     for (PxU32 i = 0; i < mEntries.size(); i++)
     {
+        const PxQuat toReported = actorToReportedFrame(mEntries[i].orientationFixup, mEntries[i].body->getGlobalPose().q);
         PxTransform comPose = mEntries[i].body->getCMassLocalPose();
         PxMat33 R{ comPose.q }; // the matrix that diagonalizes the inertia i.e. I = R * D * R'
         PxMat33 Rt = R.getTranspose();
 
         PxMat33 massSpaceDiagInvInertia = PxMat33::createDiagonal(mEntries[i].body->getMassSpaceInvInertiaTensor());
-        PxMat33 invInertia = R * massSpaceDiagInvInertia * Rt;
+        PxMat33 invInertia = rotateInertia(toReported, R * massSpaceDiagInvInertia * Rt);
 
         *dst++ = invInertia.column0.x;
         *dst++ = invInertia.column0.y;
@@ -463,8 +505,10 @@ bool BaseRigidBodyView::setCOMs(const TensorDesc* srcTensor, const TensorDesc* i
         if (idx < mEntries.size())
         {
             const float* src = static_cast<const float*>(srcTensor->data) + idx * 7;
-            PxVec3 comPos{ src[0], src[1], src[2] };
-            PxQuat comRot{ src[3], src[4], src[5], src[6] };
+            const PxQuat toActor = actorToReportedFrame(mEntries[idx].orientationFixup,
+                                                        mEntries[idx].body->getGlobalPose().q).getConjugate();
+            const PxVec3 comPos = rotateVector(toActor, PxVec3{ src[0], src[1], src[2] });
+            const PxQuat comRot = rotateQuaternion(toActor, PxQuat{ src[3], src[4], src[5], src[6] });
             mEntries[idx].body->setCMassLocalPose(PxTransform(comPos, comRot));
         }
     }
@@ -519,6 +563,9 @@ bool BaseRigidBodyView::setInertias(const TensorDesc* srcTensor, const TensorDes
             inertia.column0 = { src[0], src[1], src[2] };
             inertia.column1 = { src[3], src[4], src[5] };
             inertia.column2 = { src[6], src[7], src[8] };
+            const PxQuat toActor = actorToReportedFrame(mEntries[idx].orientationFixup,
+                                                        mEntries[idx].body->getGlobalPose().q).getConjugate();
+            inertia = rotateInertia(toActor, inertia);
             // diagnoalize the inertia tensor and update diagonal inertia and the inertial frame axes
             PxQuat axes;
             PxVec3 diagInertia = PxDiagonalize(inertia, axes);
@@ -1610,7 +1657,8 @@ bool BaseRigidBodyView::getBodyPropertyOvStage(const BodyProperty prop,
         case BodyProperty::eInertia:
         case BodyProperty::eInvInertia:
         {
-            const PxMat33 m = comFrameInertia(*body, prop == BodyProperty::eInvInertia);
+            const PxQuat toReported = actorToReportedFrame(mEntries[recIdx].orientationFixup, body->getGlobalPose().q);
+            const PxMat33 m = rotateInertia(toReported, comFrameInertia(*body, prop == BodyProperty::eInvInertia));
             *fdst++ = m.column0.x;
             *fdst++ = m.column0.y;
             *fdst++ = m.column0.z;
@@ -1624,7 +1672,8 @@ bool BaseRigidBodyView::getBodyPropertyOvStage(const BodyProperty prop,
         }
         case BodyProperty::eComPosition:
         {
-            const PxVec3 p = body->getCMassLocalPose().p;
+            const PxQuat toReported = actorToReportedFrame(mEntries[recIdx].orientationFixup, body->getGlobalPose().q);
+            const PxVec3 p = rotateVector(toReported, body->getCMassLocalPose().p);
             *fdst++ = p.x;
             *fdst++ = p.y;
             *fdst++ = p.z;
@@ -1632,7 +1681,8 @@ bool BaseRigidBodyView::getBodyPropertyOvStage(const BodyProperty prop,
         }
         case BodyProperty::eComOrientation:
         {
-            const PxQuat q = body->getCMassLocalPose().q;
+            const PxQuat toReported = actorToReportedFrame(mEntries[recIdx].orientationFixup, body->getGlobalPose().q);
+            const PxQuat q = rotateQuaternion(toReported, body->getCMassLocalPose().q);
             *fdst++ = q.x;
             *fdst++ = q.y;
             *fdst++ = q.z;
@@ -1972,6 +2022,8 @@ bool BaseRigidBodyView::setBodyPropertyOvStage(const BodyProperty prop,
             inertia.column1 = { fsrc[3], fsrc[4], fsrc[5] };
             inertia.column2 = { fsrc[6], fsrc[7], fsrc[8] };
             fsrc += 9;
+            const PxQuat toActor = actorToReportedFrame(mEntries[recIdx].orientationFixup, body.getGlobalPose().q).getConjugate();
+            inertia = rotateInertia(toActor, inertia);
             // PhysX stores a DIAGONAL mass-space tensor plus the principal axes, so a full COM-frame
             // matrix has to be diagonalised -- the same thing setInertiasMasked does, and the reason
             // the gather rebuilds R * diag * R^T on the way out.
@@ -1992,16 +2044,18 @@ bool BaseRigidBodyView::setBodyPropertyOvStage(const BodyProperty prop,
         {
             // Read-modify-write: the COM pose is one PxTransform and a session writes one attribute,
             // so the orientation half has to come from the body.
+            const PxQuat toActor = actorToReportedFrame(mEntries[recIdx].orientationFixup, body.getGlobalPose().q).getConjugate();
             PxTransform comPose = body.getCMassLocalPose();
-            comPose.p = PxVec3(fsrc[0], fsrc[1], fsrc[2]);
+            comPose.p = rotateVector(toActor, PxVec3(fsrc[0], fsrc[1], fsrc[2]));
             fsrc += 3;
             body.setCMassLocalPose(comPose);
             break;
         }
         case BodyProperty::eComOrientation:
         {
+            const PxQuat toActor = actorToReportedFrame(mEntries[recIdx].orientationFixup, body.getGlobalPose().q).getConjugate();
             PxTransform comPose = body.getCMassLocalPose();
-            comPose.q = PxQuat(fsrc[0], fsrc[1], fsrc[2], fsrc[3]);
+            comPose.q = rotateQuaternion(toActor, PxQuat(fsrc[0], fsrc[1], fsrc[2], fsrc[3]));
             fsrc += 4;
             body.setCMassLocalPose(comPose);
             break;

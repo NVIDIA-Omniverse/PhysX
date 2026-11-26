@@ -322,7 +322,7 @@ class SdfView:
     def __exit__(self, *args: object) -> None: ...
 
 
-@deprecated("The contact-binding API is deprecated and retained for compatibility.")
+@deprecated("ovphysx contact bindings are deprecated; use PhysX.query (contacts= for filters) and PhysX.read on CONTACT_SENSOR.")
 class ContactBinding:
     def __init__(
         self,
@@ -342,19 +342,19 @@ class ContactBinding:
     def sensor_paths(self) -> list[str]: ...
     @property
     def filter_paths(self) -> list[list[str]]: ...
-    @deprecated("The contact-binding API is deprecated and retained for compatibility.")
+    @deprecated("ovphysx contact bindings are deprecated; use PhysX.query (contacts= for filters) and PhysX.read on CONTACT_SENSOR.")
     def read_net_normal_forces(self, output: Any) -> None: ...
-    @deprecated("The contact-binding API is deprecated and retained for compatibility.")
+    @deprecated("ovphysx contact bindings are deprecated; use PhysX.query (contacts= for filters) and PhysX.read on CONTACT_SENSOR.")
     def read_net_friction_forces(self, output: Any) -> None: ...
-    @deprecated("The contact-binding API is deprecated and retained for compatibility.")
+    @deprecated("ovphysx contact bindings are deprecated; use PhysX.query (contacts= for filters) and PhysX.read on CONTACT_SENSOR.")
     def read_normal_force_matrix(self, output: Any) -> None: ...
-    @deprecated("The contact-binding API is deprecated and retained for compatibility.")
+    @deprecated("ovphysx contact bindings are deprecated; use PhysX.query (contacts= for filters) and PhysX.read on CONTACT_SENSOR.")
     def read_friction_force_matrix(self, output: Any) -> None: ...
     @deprecated("Use read_net_normal_forces(); returns normal forces only")
     def read_net_forces(self, output: Any) -> None: ...
     @deprecated("Use read_normal_force_matrix(); returns normal forces only")
     def read_force_matrix(self, output: Any) -> None: ...
-    @deprecated("The contact-binding API is deprecated and retained for compatibility.")
+    @deprecated("ovphysx contact bindings are deprecated; use PhysX.query (contacts= for filters) and PhysX.read on CONTACT_SENSOR.")
     def read_normal_contact_data(
         self,
         contact_forces: Any,
@@ -384,7 +384,7 @@ class ContactBinding:
         actor_ids: Any,
     ) -> int: ...
     def get_other_actor_paths_from_ids(self, ids_array: Any) -> list[str]: ...
-    @deprecated("The contact-binding API is deprecated and retained for compatibility.")
+    @deprecated("ovphysx contact bindings are deprecated; use PhysX.query (contacts= for filters) and PhysX.read on CONTACT_SENSOR.")
     def read_friction_contact_data(
         self,
         friction_forces: Any,
@@ -426,7 +426,7 @@ class PhysX:
         anchor_transforms: list[Sequence[float]] | None = ...,
         env_ids: list[int] | None = ...,
     ) -> Task: ...
-    @deprecated("Object-type lookup is deprecated.")
+    @deprecated("ovphysx object-type lookup is deprecated; for type-specific reads use SimObjectType with PhysX.query and PhysX.read (not object classification).")
     def get_object_type(self, prim_path: str) -> ObjectType: ...
     def start_recording(self, destination: OmniPvdDestination, *, filter: OmniPvdFilter | None = None, wait_for_selection: bool = False) -> None: ...
     def stop_recording(self) -> None: ...
@@ -535,7 +535,7 @@ class PhysX:
     ) -> list[SceneQueryHit]: ...
     @deprecated("Scene queries are deprecated.")
     def get_scene_query_paths_from_ids(self, ids: Sequence[int]) -> list[str]: ...
-    @deprecated("The contact-binding API is deprecated and retained for compatibility.")
+    @deprecated("ovphysx contact bindings are deprecated; use PhysX.query (contacts= for filters) and PhysX.read on CONTACT_SENSOR.")
     def create_contact_binding(
         self,
         sensor_patterns: list[str],
@@ -543,7 +543,7 @@ class PhysX:
         filters_per_sensor: int = ...,
         max_contact_data_count: int = ...,
     ) -> ContactBinding: ...
-    @deprecated("SDF views are deprecated.")
+    @deprecated("ovphysx SDF views are deprecated; use PhysX.evaluate_sdf_shapes over an SDF_SHAPE query.")
     def create_sdf_view(self, pattern: str, max_query_points: int) -> SdfView: ...
 
 

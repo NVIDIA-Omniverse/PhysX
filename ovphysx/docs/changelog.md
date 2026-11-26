@@ -5,6 +5,144 @@
 
 All notable changes to `ovphysx` are documented in this file.
 
+## [0.8.1] - Date 2026-11-26
+
+> **Python selection and configuration validation is stricter.** An empty
+> `prim_paths` list without a pattern now raises `ValueError`; omit
+> `prim_paths` or pass `None` to select the whole set. Configuration keys are
+> validated against the appropriate configuration enum. See
+> [Breaking Changes](#breaking-changes-in-081) below.
+
+### Changed
+
+- **Wildcard tensor bindings are faster in large instanced scenes.** Startup
+  improves when creating several bindings or using many world prototypes with
+  instanceable colliders. After structural edits, seal the changes and wait for
+  `update_from_ovstage()` before creating bindings; deleted prims can still
+  match until that update completes.
+
+- **Deprecation messages explain migration paths and their limits.** SDF-view,
+  contact-binding, and object-type lookup warnings provide more specific
+  guidance. Joint loading no longer warns about deprecated
+  `physxJoint:maxJointVelocity` when no finite value was authored.
+
+- **Packages include separate distribution and source license texts.** Wheels
+  include the terms for Python distributions and native binaries. Wheels and
+  native SDK archives also include the source license and third-party notices.
+
+### Fixed
+
+- **Joint frames preserve offsets authored on Xform targets.** Physics-only
+  population now retains the translation and rotation of an `Xform` targeted by
+  `physics:body0` or `physics:body1`, including intermediate transforms. This
+  fixes misplaced articulation joint frames and the resulting body snaps with
+  standalone joints.
+
+- **CPU warmup preserves the initial simulation state.** `warmup()` no longer
+  advances CPU-only attachments by a tiny timestep that could launch translated
+  articulations or produce invalid values. Attachments containing a GPU scene
+  retain their existing warmup step. Cloning after warmup remains unsupported.
+
+- **Repeated scene loads use a consistent physics-object creation order.**
+  Different OVStage prim enumeration orders no longer change the creation
+  order between processes, reducing the simulation differences this caused.
+
+- **Scene attachment no longer hangs during convex decomposition.** Repeated
+  cooking jobs and worker shutdown complete without losing queued work.
+
+- **A missing or incompatible PhysX GPU library no longer causes later crashes.**
+  Repeated attachment and shutdown remain safe after GPU library loading
+  fails; existing CPU fallback behavior is preserved.
+
+- **DirectGPU scenes handle recreated articulations without collision shapes.**
+  Recreating one after simulation starts no longer causes an out-of-bounds GPU
+  memory access on the next step. In a scene with no shapes, this could fail
+  with CUDA error 700.
+
+- **Simulation and shutdown release more retained memory.** Ordinary steps no
+  longer accumulate unused timing samples. Shutdown releases resources retained
+  by runtime and scene owners, including after partial initialization fails.
+
+- **Live joint-limit edits ignore attributes for other joint types.** Stray
+  limit attributes no longer overwrite the active limits of revolute,
+  prismatic, spherical, or distance joints.
+
+- **Live particle-system edits reach OVStage simulation.** Enable-state, wind,
+  and offset changes are no longer silently dropped. Disabled systems are
+  omitted from particle output, and particle-set enable edits are retained
+  while their system is disabled.
+
+- **Trigger volumes honor live collision-enable edits.** Changing
+  `physics:collisionEnabled` disables or re-enables a trigger without turning
+  it into an ordinary collider. Disabled triggers remain excluded from body
+  mass calculations.
+
+- **OVStage updates recover when older change records have expired.**
+  `update_from_ovstage()` can apply ranges that start before the retained
+  history, including body deletion and recreation with a newly introduced
+  attribute. If later structural edits have been sealed, retry with the newest
+  sealed ordinal as the range end. Expired attribute deletions on surviving prims can
+  remain undelivered even when the update succeeds; see
+  [Known limitations](read_write/limitations.md).
+
+- **Character-controller output includes the authored world rotation.** With
+  an unchanged up axis, orientation, target-orientation, and write-back include
+  the prim's own and parent rotations at creation. Center-of-mass and inertia
+  reads use that reported frame. Prim rotation does not tilt the simulated
+  capsule; later transform edits update position only. See the [up-axis and
+  rotation limitations](read_write/limitations.md).
+
+- **Wheel loading identifies incompatible OVStage installations.** Missing or
+  mismatched OVStage dependencies produce an error naming the required version
+  and, for a mismatch, the installed version, with a reinstall hint.
+
+- **Gear joint, surface deformable, and logging examples work as written.**
+  The corrected examples create working coupled gears and a deformable body,
+  and display startup log messages.
+
+- **Quickstarts state the setup steps and expected output.** The Python and
+  native guides explain installation prerequisites and how to verify a run.
+  New documentation, example, and skill indexes link to complete workflows.
+
+- **The generated population reference renders in full.** Deeply nested
+  predicates no longer cut off later selector and property-name sections.
+
+### Breaking Changes in 0.8.1
+
+- **An empty Python prim selection without a pattern is rejected.**
+  `PhysX.query()` and helpers that use it now raise `ValueError` for
+  `prim_paths=[]` with no pattern, including `ACTIVE` queries. Skip the call
+  when a filter matches nothing; omit `prim_paths` or pass `None` to request
+  the whole set. An empty list supplied with a pattern still uses the pattern.
+
+- **Invalid Python configuration keys raise `ValueError`.** Use
+  `GlobalConfigKey` with `set_global_config()` and `ConfigKey` with
+  `PhysX.set_config()`. Valid numeric enum values remain accepted; other values
+  are rejected before they can change a different setting.
+
+### Performance
+
+- **Large instanced stages attach faster with the compiled stage cache enabled.**
+  Cache eligibility checks no longer cause repeated full-stage scans, including
+  when the attachment cannot use a cached result. Stages using known unsupported
+  physics API schemas skip the cache sooner. Scenes with many deformables and
+  untyped child prims also load faster.
+
+- **Session reads, writes, and task calls have lower per-call overhead.**
+  Repeated operations on an idle CPU instance do less work without changing
+  the public API or ABI.
+
+### Known limitations
+
+- **Articulation frame edits and individual-link removal need reattachment.**
+  Live changes to joint frames are not applied. Detach and wait before removing
+  individual links from an articulation, then edit the stage and reattach.
+  Author joint frames before attachment or reattach to apply changed frames.
+
+- **Detaching a stage does not interrupt a running attach-time mesh cook.**
+  Detach runs after attachment finishes, and destruction waits for an active
+  attach. The collider guide now clarifies this restriction.
+
 ## [0.8.0] - Date 2026-11-11
 
 > **C APIs, tensor layouts, scene selection, OVStage population, and task lifetimes

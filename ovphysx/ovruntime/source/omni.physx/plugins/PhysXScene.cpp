@@ -1764,7 +1764,8 @@ void PhysXScene::noteSimulateLaunch()
 PhysXScene::~PhysXScene()
 {
     ovx::ovxRetireSceneCaches(mScene, mAttachedStage.getAttachHandle());
-    SAFE_RELEASE(mInternalScene);
+    // The owning destructor releases scene resources once and frees member storage.
+    SAFE_DELETE_SINGLE(mInternalScene);
 
     SAFE_RELEASE(mMaterial)
     mMaterialPath = omni::physics::parse::ObjectKey();

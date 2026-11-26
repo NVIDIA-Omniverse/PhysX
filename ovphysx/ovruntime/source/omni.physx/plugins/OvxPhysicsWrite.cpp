@@ -705,9 +705,13 @@ struct WriteSession
 
     // The query's explicit selection or its ACTIVE membership snapshot, captured
     // once at session open. All group planners compact against this same set.
-    // An empty set with hasSelection is a valid selection matching nothing.
+    // An empty set with hasSelection is a valid selection matching nothing. selectionKeys points at the
+    // query's selection, which the output cache lock held through the open keeps alive, or at activeKeys.
+    // Valid during the open only: a published session keeps hasSelection with a null selectionKeys, which
+    // admits nothing.
     bool hasSelection = false;
-    std::unordered_set<ObjectKey, ObjectKey::Hash> selectionKeys;
+    const std::unordered_set<ObjectKey, ObjectKey::Hash>* selectionKeys = nullptr;
+    std::unordered_set<ObjectKey, ObjectKey::Hash> activeKeys;
     // Each scene's articulation roots this session writes, filtered once and shared by every root attribute, and the
     // view rows they resolve to under `rowsGeneration` (0 until resolved). The record epoch is fixed for the open
     // (checked at its end), and nothing here outlives the session.
@@ -728,7 +732,7 @@ struct WriteSession
 
     bool admits(const ObjectKey& k) const
     {
-        return !hasSelection || selectionKeys.find(k) != selectionKeys.end();
+        return !hasSelection || (selectionKeys && selectionKeys->find(k) != selectionKeys->end());
     }
 };
 
@@ -740,6 +744,16 @@ WriteSession* findSession(OvxWriteHandle h)
 {
     const std::unordered_map<OvxWriteHandle, WriteSession>::iterator it = g_writes.find(h);
     return it == g_writes.end() ? nullptr : &it->second;
+}
+
+// The live owner of a session, from the caller's scope when it leases that owner. Null for no session.
+AttachedStage* sessionOwner(const RuntimeExecutionScope& execution, const WriteSession* s)
+{
+    if (!s)
+        return nullptr;
+    if (execution.holdsPublished(s->attach))
+        return execution.owner();
+    return UsdLoad::getUsdLoad()->getAttachedStageByHandle(s->attach);
 }
 
 // A group pointer is LIVE for this session if the session issued it and it has not been committed.
@@ -4942,7 +4956,7 @@ bool commitGroup(OvxWriteHandle write,
         debug_render::applyStoredHere(debug_render::copyState(s->debugOwner));
         return true;
     }
-    AttachedStage* owner = s ? UsdLoad::getUsdLoad()->getAttachedStageByHandle(s->attach) : nullptr;
+    AttachedStage* owner = sessionOwner(execution, s);
     if (!owner || owner->getInternalPhysXDatabase().recordEpoch() != s->recordEpoch)
         return fail(kOvxCommitFailureNotLive);
 
@@ -5237,8 +5251,9 @@ try
         OVX_RUNTIME_ERROR("ovxWriteAttributes: query has no live owner dictionary.");
         return 0;
     }
-    s.hasSelection = ovx::querySelection(query, s.selectionKeys);
-    AttachedStage* owner = UsdLoad::getUsdLoad()->getAttachedStageByHandle(s.attach);
+    s.selectionKeys = ovx::querySelectionLocked(query);
+    s.hasSelection = s.selectionKeys != nullptr;
+    AttachedStage* owner = sessionOwner(execution, &s);
     if (!owner)
         return 0;
     s.recordEpoch = owner->getInternalPhysXDatabase().recordEpoch();
@@ -5295,11 +5310,12 @@ try
     {
         // These planners share ALL caches with reads. Compact from the query's
         // authoritative active set rather than treating every cached row as active.
-        if (!ovx::queryMembershipLocked(query, s.selectionKeys))
+        if (!ovx::queryMembershipLocked(query, s.activeKeys))
             return 0;
+        s.selectionKeys = &s.activeKeys;
         s.hasSelection = true;
         if (outSummary)
-            totalPrimCount = s.selectionKeys.size();
+            totalPrimCount = s.activeKeys.size();
     }
     else if (outSummary && !ovx::queryTotalPrimCountLocked(query, totalPrimCount))
     {
@@ -5313,7 +5329,8 @@ try
         // One attribute may emit several groups; label only the groups it appends.
         const size_t firstGroup = s.groups.size();
         // Empty selections need no scene/backend preflight after name validation.
-        if ((!s.hasSelection || !s.selectionKeys.empty()) && !planGroups(s, type, scope, *owner))
+        if ((!s.hasSelection || (s.selectionKeys && !s.selectionKeys->empty())) &&
+            !planGroups(s, type, scope, *owner))
         {
             OVX_RUNTIME_ERROR("ovxWriteAttributes: planning request %zu ('%s') failed; no session was published.",
                               i, s.attribute.c_str());
@@ -5362,6 +5379,8 @@ try
         return 0;
     }
     ++g_nextWriteHandle;
+    s.selectionKeys = nullptr;
+    s.activeKeys.clear();
     inserted.first->second = std::move(s);
     const WriteSession& published = inserted.first->second;
     if (outSummary)
@@ -5412,7 +5431,7 @@ OMNI_OVX_WRITE_API OvxWriteStatus ovxFetchWriteNext(OvxWriteHandle write, OvxFet
         *outGroup = {&slot->group, 0};
         return kOvxWriteStatusOk;
     }
-    AttachedStage* owner = s ? UsdLoad::getUsdLoad()->getAttachedStageByHandle(s->attach) : nullptr;
+    AttachedStage* owner = sessionOwner(execution, s);
     if (!owner || owner->getInternalPhysXDatabase().recordEpoch() != s->recordEpoch)
     {
         OVX_RUNTIME_ERROR("ovxFetchWriteNext: invalid or retired write session owner.");

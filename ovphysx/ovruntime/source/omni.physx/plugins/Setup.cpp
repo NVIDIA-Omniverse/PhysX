@@ -1725,7 +1725,7 @@ namespace omni
                     }
                     PxCudaContextManager* manager = nullptr;
                     if (!mPhysxFoundation->createOrRefreshPxCudaContextManager(
-                            ordinal, mFoundation, manager, settings.synchronousCudaLaunches))
+                            ordinal, mFoundation, manager, settings.synchronousCudaLaunches) || !manager)
                     {
                         if (manager)
                             manager->release();

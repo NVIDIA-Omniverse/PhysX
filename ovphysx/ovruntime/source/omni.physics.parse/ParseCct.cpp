@@ -7,7 +7,7 @@
 
 /**
  * @implements REQ-PARSE-CCT-001
- * @covers AC-1 AC-2 AC-3
+ * @covers AC-1 AC-2 AC-3 AC-6
  */
 
 // Character-controller reader. Reads
@@ -34,6 +34,7 @@ PreparedCct prepareCct(ParseContext& ctx, ObjectKey key, const CctInfo& info)
     PreparedCct input;
     input.key = key;
     input.pos = info.pos;
+    input.rotation = info.rotation;
     input.scale = info.scale;
     input.radius = info.radius;
     input.halfHeight = info.halfHeight;
@@ -51,6 +52,7 @@ bool fillCct(const PreparedCct& input, CapsuleCctDesc& output) noexcept
     if (!input.prepared) return false;
     output.primKey = input.key;
     output.pos = input.pos;
+    output.rotation = input.rotation;
     output.scale = input.scale;
     output.radius = input.radius;
     output.height = input.halfHeight;

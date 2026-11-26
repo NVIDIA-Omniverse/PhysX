@@ -51,6 +51,10 @@ set(STAGING_WHEEL_PKG_DIR "${STAGING_ROOT}/ovphysx")
 set(DIST_DIR "${PROJECT_ROOT}/_dist")
 set(WHEEL_STAMP "${PROJECT_ROOT}/_build/.wheel_stamp")
 set(TEMP_VENV "${PROJECT_ROOT}/_build/.venv_wheel_build")
+set(WHEEL_LICENSE "${PYTHON_SRC_DIR}/LICENSE.txt")
+set(SOURCE_LICENSE "${PROJECT_ROOT}/LICENSE.txt")
+set(BINARY_LICENSE "${PROJECT_ROOT}/licenses/LICENSE-binary.txt")
+set(LICENSES_ZIP "${PROJECT_ROOT}/_install/ovphysx-LICENSES.zip")
 
 if(NOT EXISTS "${PROJECT_ROOT}/_install")
     message(FATAL_ERROR "Install directory not found. Run 'cmake -P scripts/install.cmake' first.")
@@ -154,6 +158,12 @@ if(NOT FORCE_REBUILD)
         "${INSTALL_MAIN}"
         "${INSTALL_INTERNAL}"
         "${PYTHON_SRC_DIR}/pyproject.toml"
+        "${PYTHON_SRC_DIR}/README.md"
+        "${WHEEL_LICENSE}"
+        "${SOURCE_LICENSE}"
+        "${BINARY_LICENSE}"
+        "${LICENSES_ZIP}"
+        ${OVPHYSX_SOURCE_COMPONENT_LICENSES}
         "${SCRIPT_DIR}/preprocess_docs.cmake"
         "${SCRIPT_DIR}/stage_documentation.cmake"
         "${SCRIPT_DIR}/preprocess_markdown.py"
@@ -520,25 +530,26 @@ if(EXISTS "${STAGING_BUILD}")
     file(REMOVE_RECURSE "${STAGING_BUILD}")
 endif()
 
-# Copy the binary license and LICENSES archive to the staging root for wheel packaging.
+# Stage the wheel, binary, source, and third-party license files.
 # The LICENSES archive only exists when repo_licensing ran during install. The
 # public source drop does not ship repo_licensing (no public package exists),
 # so open-source wheels are built without the bundled third-party archive.
 file(READ "${PROJECT_ROOT}/deps/repo-deps.packman.xml" _OVPHYSX_REPO_DEPS_CONTENT)
-set(BINARY_LICENSE "${PROJECT_ROOT}/licenses/LICENSE-binary.txt")
-set(LICENSES_ZIP "${PROJECT_ROOT}/_install/ovphysx-LICENSES.zip")
-if(NOT EXISTS "${BINARY_LICENSE}")
-    message(FATAL_ERROR "Binary license not found: ${BINARY_LICENSE}")
-endif()
 if(NOT EXISTS "${LICENSES_ZIP}" AND _OVPHYSX_REPO_DEPS_CONTENT MATCHES "repo_licensing")
     message(FATAL_ERROR "Third-party licenses archive not found: ${LICENSES_ZIP}\nRun 'cmake -P scripts/install.cmake' first.")
 endif()
 unset(_OVPHYSX_REPO_DEPS_CONTENT)
-file(COPY "${BINARY_LICENSE}" DESTINATION "${STAGING_ROOT}")
-file(RENAME "${STAGING_ROOT}/LICENSE-binary.txt" "${STAGING_ROOT}/LICENSE.txt")
+file(COPY "${WHEEL_LICENSE}" "${BINARY_LICENSE}" DESTINATION "${STAGING_ROOT}")
+configure_file("${SOURCE_LICENSE}" "${STAGING_ROOT}/LICENSE-source.txt" COPYONLY)
+file(COPY ${OVPHYSX_SOURCE_COMPONENT_LICENSES} DESTINATION "${STAGING_ROOT}/source-licenses")
 if(EXISTS "${LICENSES_ZIP}")
     file(COPY "${LICENSES_ZIP}" DESTINATION "${STAGING_ROOT}")
 else()
+    # The public source drop has no dependency archive to list in wheel metadata.
+    file(READ "${STAGING_ROOT}/pyproject.toml" STAGED_PYPROJECT)
+    string(REGEX REPLACE "\n[ \t]*\"ovphysx-LICENSES[.]zip\",[ \t]*\r?\n" "\n"
+        STAGED_PYPROJECT "${STAGED_PYPROJECT}")
+    file(WRITE "${STAGING_ROOT}/pyproject.toml" "${STAGED_PYPROJECT}")
     message(STATUS "Wheel staged without ovphysx-LICENSES.zip (license gathering skipped in the public source drop)")
 endif()
 

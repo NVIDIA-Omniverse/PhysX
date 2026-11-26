@@ -58,6 +58,8 @@ def test_evaluate_sdf_shapes_validates_the_selection(sdf_cube):
     points, out = _host_arrays()
     with pytest.raises(ValueError):
         sdf_cube.evaluate_sdf_shapes(points, out, pattern="")
+    with pytest.raises(ValueError, match="prim_paths is empty and no pattern is given"):
+        sdf_cube.evaluate_sdf_shapes(points, out, prim_paths=[])
     with pytest.raises(RuntimeError, match="embedded NUL"):
         sdf_cube.evaluate_sdf_shapes(points, out, pattern=_NUL_PATH)
     with pytest.raises(RuntimeError, match="longer than"):

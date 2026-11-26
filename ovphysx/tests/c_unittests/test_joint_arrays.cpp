@@ -379,19 +379,21 @@ TEST_F(JointArraysTest, RefusesAGroupNotShapedAsAJointGroup)
     mapTwoTensors.prims = twoTensors.prims;
     mapTwoTensors.data = twoTensorColumn.data;
 
-    const auto refuses = [](ovphysx_result_t result, ovphysx_joint_arrays_t* created)
+    const auto refuses = [&](const auto& call)
     {
+        // A failed call must clear a preexisting output.
+        auto* created = reinterpret_cast<ovphysx_joint_arrays_t*>(&twoTensors);
+        const ovphysx_result_t result = call(&created);
         EXPECT_EQ(result.status, OVPHYSX_API_INVALID_ARGUMENT);
         EXPECT_EQ(created, nullptr);
         EXPECT_FALSE(lastError().empty());
     };
-    ovphysx_joint_arrays_t* created = nullptr;
-    refuses(ovphysx_create_joint_arrays_from_read_group(stage, &twoTensors, &created), created);
-    refuses(ovphysx_create_joint_arrays_from_read_group(stage, &deleted, &created), created);
-    refuses(ovphysx_create_joint_arrays_from_read_group(stage, &noColumn, &created), created);
-    refuses(ovphysx_create_joint_arrays_from_read_group(stage, nullptr, &created), created);
-    refuses(ovphysx_create_joint_arrays_from_read_group(nullptr, &twoTensors, &created), created);
-    refuses(ovphysx_create_joint_arrays_from_map_group(stage, &mapTwoTensors, &created), created);
+    refuses([&](auto** out) { return ovphysx_create_joint_arrays_from_read_group(stage, &twoTensors, out); });
+    refuses([&](auto** out) { return ovphysx_create_joint_arrays_from_read_group(stage, &deleted, out); });
+    refuses([&](auto** out) { return ovphysx_create_joint_arrays_from_read_group(stage, &noColumn, out); });
+    refuses([&](auto** out) { return ovphysx_create_joint_arrays_from_read_group(stage, nullptr, out); });
+    refuses([&](auto** out) { return ovphysx_create_joint_arrays_from_read_group(nullptr, &twoTensors, out); });
+    refuses([&](auto** out) { return ovphysx_create_joint_arrays_from_map_group(stage, &mapTwoTensors, out); });
     EXPECT_EQ(ovphysx_create_joint_arrays_from_read_group(stage, &twoTensors, nullptr).status,
               OVPHYSX_API_INVALID_ARGUMENT);
 

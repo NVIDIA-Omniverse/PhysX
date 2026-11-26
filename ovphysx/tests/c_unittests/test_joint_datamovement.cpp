@@ -38,8 +38,8 @@ TEST_F(PhysXTestFixture, JointDataMovement_ArticulationDofSessionRW) {
 
         if (i % 5 == 0)
         {
-            // Write an oscillating velocity target onto every joint axis via the write session. The
-            // joint group emits one tensor per joint, so fill each, not just the first.
+            // Write an oscillating velocity target onto every joint axis via the write session.
+            // Each fixed joint group carries its DOF rows in one tensor.
             // jointVelocityTarget is in the session API's angular units (deg/s). The amplitude of
             // 360 deg/s equals 2*pi rad/s.
             const float target = 360.0f * std::sin(i * 2.0f * 3.14159f / 60.0f);

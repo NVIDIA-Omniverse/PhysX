@@ -81,8 +81,8 @@ static PxQuat quatFromColumnMatrix(double n00, double n01, double n02,
 // Gram-Schmidt (initial estimate, handles shear by projection) followed by
 // Newton polar iteration  R_{k+1} = 0.5 * (R_k + R_k^-T)  which converges
 // quadratically to the true polar factor. Scale is read off as diag(R^T * M)
-// (matches GfTransform: shear is dropped into the rotation, scale stays a pure
-// diagonal), and a reflection in M is absorbed into a fully negative scale (see
+// (under shear this can differ from GfTransform), and a reflection in M is
+// absorbed into a fully negative scale (see
 // the note at the det<0 branch). The flat layout
 // is identical for USD GfMatrix4d (rows = basis vectors) and PxMat44d (columns
 // = basis vectors), so this works for both callers.

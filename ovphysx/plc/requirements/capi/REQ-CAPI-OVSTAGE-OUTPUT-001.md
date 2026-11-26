@@ -38,8 +38,10 @@ sealing.
   utility publishes the creation scale over the matrix a hierarchy
   recomputation derived from the edit. A body with no world matrix on the
   stage is published. A character controller's matrix
-  uses its prim orientation, with the capsule-axis correction applied by the
-  physics read, and its scale keeps the controller prim's authored axes.
+  uses its creation local-to-world rotation while its up axis is unchanged,
+  with the correction applied by the physics read, and its decomposed creation
+  scale. Under shear, rotation and diagonal scale cannot reproduce the original
+  matrix and the scale decomposition can differ from USD's.
   The utility writes neither `omni:xform` nor `omni:resetXformStack` directly and does
   not update descendants.
 - AC-3: **Application-owned ordering.** The utility does not step, advance a

@@ -29,7 +29,7 @@
  * @covers AC-1 AC-2 AC-3 AC-4 AC-5
  *
  * @implements REQ-PARSE-FEED-003
- * @covers AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7 AC-11 AC-13 AC-14 AC-16
+ * @covers AC-1 AC-2 AC-3 AC-4 AC-5 AC-6 AC-7 AC-11 AC-13 AC-14 AC-16 AC-19
  *
  * @implements REQ-PARSE-FEED-004
  * @covers AC-1 AC-2 AC-3 AC-4 AC-5
@@ -126,6 +126,40 @@ std::atomic_int& knownPathScanFaultCounter()
 {
     static std::atomic_int counter{ 0 };
     return counter;
+}
+
+// Test-only count of the removal sweeps run for ranges that start below the retained-history
+// frontier (sweepDiscardedRemovals).
+std::atomic_size_t& belowFrontierSweepCounter()
+{
+    static std::atomic_size_t counter{ 0 };
+    return counter;
+}
+
+// Test-only override of the retained-history frontier. OVStage decides when its frontier
+// rises, so a test of the below-frontier path states the frontier instead of provoking one.
+struct FrontierOverride
+{
+    std::atomic_bool enabled{ false };
+    std::atomic<ovstage_ordinal_t> ordinal{ 0 };
+};
+FrontierOverride& frontierOverride()
+{
+    static FrontierOverride state;
+    return state;
+}
+
+// Test-only callback run by the below-frontier removal sweep just before its read: the point
+// at which a producer can commit a later ordinal behind the drain's hold check.
+struct SweepHook
+{
+    void (*fn)(void*) = nullptr;
+    void* context = nullptr;
+};
+SweepHook& belowFrontierSweepHook()
+{
+    static SweepHook hook;
+    return hook;
 }
 
 bool consumeFault(std::atomic_int& counter)
@@ -290,7 +324,11 @@ const ovx_string_t kKnownPhysicsPrimTypes[] = {
     ovxStr("PhysicsScene"),          ovxStr("PhysicsFixedJoint"),     ovxStr("PhysicsRevoluteJoint"),
     ovxStr("PhysicsPrismaticJoint"), ovxStr("PhysicsSphericalJoint"), ovxStr("PhysicsDistanceJoint"),
     ovxStr("PhysicsJoint"),          ovxStr("PhysxPhysicsGearJoint"), ovxStr("PhysxPhysicsRackAndPinionJoint"),
-    ovxStr("PhysicsCollisionGroup"), ovxStr("PointInstancer"),        ovxStr("PhysxPhysicsJointInstancer")
+    ovxStr("PhysicsCollisionGroup"), ovxStr("PointInstancer"),        ovxStr("PhysxPhysicsJointInstancer"),
+    // A particle system is a typed prim with no applied schema (unlike the particle set, which is selected by
+    // PhysxParticleSetAPI above), so only its type name makes its live column edits (particleSystemEnabled, wind,
+    // offsets, ...) reach updateParticleSystemAttribute (NVBug 7083790).
+    ovxStr("PhysxParticleSystem")
 };
 
 } // namespace
@@ -354,6 +392,32 @@ void resetOvstageStructuralRowsReadCountForTest()
 size_t getOvstageStructuralRowsReadCountForTest()
 {
     return structuralRowsReadCounter().load(std::memory_order_relaxed);
+}
+
+void resetOvstageBelowFrontierSweepCountForTest()
+{
+    belowFrontierSweepCounter().store(0, std::memory_order_relaxed);
+}
+
+size_t getOvstageBelowFrontierSweepCountForTest()
+{
+    return belowFrontierSweepCounter().load(std::memory_order_relaxed);
+}
+
+void setOvstageRetainedHistoryFrontierForTest(int64_t ordinal)
+{
+    frontierOverride().ordinal.store(ordinal, std::memory_order_relaxed);
+    frontierOverride().enabled.store(true, std::memory_order_relaxed);
+}
+
+void clearOvstageRetainedHistoryFrontierForTest()
+{
+    frontierOverride().enabled.store(false, std::memory_order_relaxed);
+}
+
+void setOvstageBelowFrontierSweepHookForTest(void (*fn)(void*), void* context)
+{
+    belowFrontierSweepHook() = SweepHook{ fn, context };
 }
 
 void setOvstageKnownPathScanFaultForTest(int count)
@@ -1373,41 +1437,47 @@ std::vector<ObjectKey> OvstageChangeFeed::collectPathsFromGroup(
     return newKeys;
 }
 
-bool OvstageChangeFeed::hasAttributeFloorAtOrAfter(ovx_token_t attr, uint64_t ordinal) const
+bool OvstageChangeFeed::attributeWriteFloor(ovx_token_t attr, ovstage_ordinal_t& floor) const
 {
     if (attr == OVX_INVALID_TOKEN || !mInstance)
-        return true;
+        return false;
 
     ovstage_ordinal_query_handle_t q = OVSTAGE_INVALID_ORDINAL_QUERY_HANDLE;
     const ovstage_enqueue_result_t re = ovstage_get_attribute_write_floor(mInstance, ovx_token_or_string_t{ attr, {} }, &q);
     if (re.status != OVSTAGE_OK || q == OVSTAGE_INVALID_ORDINAL_QUERY_HANDLE)
-        return true;
+        return false;
     waitAndRelease(mInstance, re);
 
-    ovstage_ordinal_t floor = 0;
-    bool ok = ovstage_fetch_ordinal(mInstance, q, OVSTAGE_TIMEOUT_INFINITE, &floor) == OVSTAGE_OK;
+    const bool ok = ovstage_fetch_ordinal(mInstance, q, OVSTAGE_TIMEOUT_INFINITE, &floor) == OVSTAGE_OK;
     waitAndRelease(mInstance, ovstage_release_ordinal_query(mInstance, q));
-    // Compare as ovstage ordinals: the floor of an attribute no seal reached yet is
-    // OVSTAGE_ORDINAL_MIN, which an unsigned comparison would read as the largest ordinal.
-    return !ok || floor >= static_cast<ovstage_ordinal_t>(ordinal);
+    return ok;
 }
 
-bool OvstageChangeFeed::rangeWithinRetainedHistory(uint64_t ord0) const
+bool OvstageChangeFeed::hasAttributeFloorAtOrAfter(ovx_token_t attr, uint64_t ordinal) const
 {
-    if (!mInstance)
-        return false;
+    // An unknown floor counts as reached. Compare as ovstage ordinals: the floor of an
+    // attribute no seal reached yet is OVSTAGE_ORDINAL_MIN, which an unsigned comparison
+    // would read as the largest ordinal.
+    ovstage_ordinal_t floor = 0;
+    return !attributeWriteFloor(attr, floor) || floor >= static_cast<ovstage_ordinal_t>(ordinal);
+}
+
+bool OvstageChangeFeed::retainedHistoryFrontier(ovstage_ordinal_t& oldest) const
+{
+    if (frontierOverride().enabled.load(std::memory_order_relaxed))
+    {
+        oldest = frontierOverride().ordinal.load(std::memory_order_relaxed);
+        return true;
+    }
     ovstage_ordinal_query_handle_t q = OVSTAGE_INVALID_ORDINAL_QUERY_HANDLE;
     const ovstage_enqueue_result_t re = ovstage_get_oldest_preserved_ordinal(mInstance, &q);
     if (re.status != OVSTAGE_OK || q == OVSTAGE_INVALID_ORDINAL_QUERY_HANDLE)
         return false;
     waitAndRelease(mInstance, re);
 
-    ovstage_ordinal_t oldest = 0;
     const bool ok = ovstage_fetch_ordinal(mInstance, q, OVSTAGE_TIMEOUT_INFINITE, &oldest) == OVSTAGE_OK;
     waitAndRelease(mInstance, ovstage_release_ordinal_query(mInstance, q));
-    // Until retention discards history the frontier is OVSTAGE_ORDINAL_MIN: compare as ovstage
-    // ordinals, or the unsigned comparison fails every drain closed.
-    return ok && static_cast<ovstage_ordinal_t>(ord0) >= oldest;
+    return ok;
 }
 
 bool OvstageChangeFeed::structuralAttributesChanged(uint64_t ordinal)
@@ -1418,6 +1488,23 @@ bool OvstageChangeFeed::structuralAttributesChanged(uint64_t ordinal)
     return (authoredTypeTok != OVX_INVALID_TOKEN && hasAttributeFloorAtOrAfter(authoredTypeTok, ordinal)) ||
            (schemasTok != OVX_INVALID_TOKEN && hasAttributeFloorAtOrAfter(schemasTok, ordinal)) ||
            (primTypeTok != OVX_INVALID_TOKEN && hasAttributeFloorAtOrAfter(primTypeTok, ordinal));
+}
+
+bool OvstageChangeFeed::structuralAttributesSealedAfter(uint64_t ordinal)
+{
+    // Strictly above, on the signed floor: `ordinal + 1` wraps for OVSTAGE_ORDINAL_MAX, the
+    // largest end a caller may pass, and would report every floor as later. An unknown floor
+    // counts as later.
+    for (const char* name : { conv::kUsdTypeName, conv::kUsdSchemas, conv::kUsdPrimType })
+    {
+        const ovx_token_t tok = internOvxToken(name);
+        if (tok == OVX_INVALID_TOKEN)
+            continue;
+        ovstage_ordinal_t floor = 0;
+        if (!attributeWriteFloor(tok, floor) || floor > static_cast<ovstage_ordinal_t>(ordinal))
+            return true;
+    }
+    return false;
 }
 
 void OvstageChangeFeed::rebuildTransformPathRefCounts()
@@ -1815,7 +1902,20 @@ void OvstageChangeFeed::refreshHierarchyCache(uint64_t ord0,
     }
 }
 
-bool OvstageChangeFeed::reconcileStructuralChanges(uint64_t ord0, uint64_t ord1)
+bool OvstageChangeFeed::reconcileStructuralChanges(uint64_t ord0, uint64_t ord1, bool belowFrontier)
+{
+    mRescannedInDrain = false;
+    if (!reconcileRangedStructuralChanges(ord0, ord1))
+        return false;
+    // Below the frontier ovstage may have discarded a whole-prim delete record, so no ranged
+    // read above shows that removal. Creations and writes are current values and still show.
+    // A rescan above already diffed the whole membership.
+    if (belowFrontier && !mRescannedInDrain)
+        return sweepDiscardedRemovals(ord1);
+    return true;
+}
+
+bool OvstageChangeFeed::reconcileRangedStructuralChanges(uint64_t ord0, uint64_t ord1)
 {
     mStructuralRowsValid = false;
     mStructuralRows.clear();
@@ -2046,6 +2146,7 @@ bool OvstageChangeFeed::rescanKnownPaths(uint64_t ord0,
                                          bool exactPatch)
 {
     structuralRescanCounter().fetch_add(1, std::memory_order_relaxed);
+    mRescannedInDrain = true;
     mIncrementalReconciles = 0;
     mKnownSetAuthoritative = false;
     // The tombstones the exact known-path read saw; `deletedPaths` is reconciled below.
@@ -2174,6 +2275,128 @@ bool OvstageChangeFeed::rescanKnownPaths(uint64_t ord0,
     mKnownSetAuthoritative = ok;
     mFamilyCountsCurrent = ok;
     return ok;
+}
+
+bool OvstageChangeFeed::readLiveRowPaths(const PathListHandle& handle,
+                                         const ovx_token_t* attrs,
+                                         size_t attrCount,
+                                         ovstage_ordinal_t endOrdinal,
+                                         std::unordered_set<std::string>& live)
+{
+    ovstage_ordinal_range_t range{};
+    range.end_ordinal = endOrdinal;
+    range.has_start_ordinal = false;
+
+    ovstage_read_handle_t rh = OVSTAGE_INVALID_READ_HANDLE;
+    const ovstage_enqueue_result_t re = ovstage_read_attributes(mInstance, handle.query, attrs, attrCount, range, &rh);
+    if (re.status != OVSTAGE_OK)
+        return false;
+    waitAndRelease(mInstance, re);
+
+    bool ok = true;
+    ReadListMemo listMemo(mDict);
+    ReadColumnCursor cursor(mInstance, rh);
+    ReadGroupColumn g{};
+    ovstage_api_status_t fetchErr;
+    while ((fetchErr = cursor.next(g)) == OVSTAGE_OK)
+    {
+        if (g.is_delete)
+            continue;
+        const ovx_primpath_t* groupPaths = nullptr;
+        size_t groupPathCount = 0;
+        if (g.prims.list == handle.list && !handle.paths.empty())
+        {
+            groupPaths = handle.paths.data();
+            groupPathCount = handle.paths.size();
+        }
+        else if (!listMemo.paths(g.prims.list, &groupPaths, &groupPathCount) || !groupPaths)
+        {
+            ok = false;
+            continue;
+        }
+        for (uint32_t i = 0; i < g.prims.count; ++i)
+        {
+            const uint32_t idx = g.prims.index_map ? g.prims.index_map[i] : (g.prims.offset + i);
+            const std::string_view path = idx < groupPathCount ?
+                mSource.sourceKeyToString(mSource.internKey(groupPaths[idx].raw_id)) : std::string_view{};
+            if (path.empty())
+                ok = false;
+            else
+                live.emplace(path);
+        }
+    }
+    // A refused read ends the iteration with its error, e.g. OVSTAGE_ERROR_OUT_OF_RANGE.
+    ok = ok && fetchErr == OVSTAGE_ERROR_END_OF_ITERATION;
+    waitAndRelease(mInstance, ovstage_release_read(mInstance, rh));
+    return ok;
+}
+
+bool OvstageChangeFeed::sweepDiscardedRemovals(uint64_t ord1)
+{
+    belowFrontierSweepCounter().fetch_add(1, std::memory_order_relaxed);
+    if (mKnownPhysicsPaths.empty())
+        return true;
+
+    std::array<ovx_token_t, 3> structuralToks{};
+    size_t structuralCount = 0;
+    for (const char* name : { conv::kUsdSchemas, conv::kUsdPrimType, conv::kUsdTypeName })
+    {
+        const ovx_token_t tok = internOvxToken(name);
+        if (tok != OVX_INVALID_TOKEN)
+            structuralToks[structuralCount++] = tok;
+    }
+    const ovx_token_t usdPathTok = internOvxToken(conv::kUsdPath);
+    if (structuralCount == 0 || usdPathTok == OVX_INVALID_TOKEN)
+        return false;
+    // The ranged reconcile may have added paths since the known-path read synced the query.
+    if (!syncPathListQuery(mKnownPhysicsPaths, mKnownPhysicsQuery) || !mKnownPhysicsQuery.valid())
+        return false;
+
+    if (const SweepHook hook = belowFrontierSweepHook(); hook.fn)
+        hook.fn(hook.context);
+
+    // Every known prim carries a row in one of the structural columns: that is how it joined
+    // a family. Read them as of ord1, not at the latest state: ovstage refuses that snapshot
+    // (OVSTAGE_ERROR_OUT_OF_RANGE) when a selected prim's column changed after ord1, sealed or
+    // not, so a prim deleted after the range fails this drain instead of leaving with it.
+    std::unordered_set<std::string> live;
+    live.reserve(mKnownPhysicsPaths.size());
+    for (const PathListHandle* h : mKnownPhysicsQuery.handles())
+    {
+        if (h->valid() && !readLiveRowPaths(*h, structuralToks.data(), structuralCount,
+                                            static_cast<ovstage_ordinal_t>(ord1), live))
+            return false;
+    }
+    std::vector<const std::string*> candidates;
+    for (const std::string& path : mKnownPhysicsPaths)
+    {
+        if (live.find(path) == live.end())
+            candidates.push_back(&path);
+    }
+    if (candidates.empty())
+        return true;
+
+    // Remove only prims that are gone: one that lost its structural columns but still has its
+    // usd-path row stays (its tombstones are a change this drain cannot classify).
+    std::unordered_set<std::string> present;
+    PathListHandle candidateQuery = buildPathListQuery(candidates);
+    const bool read =
+        candidateQuery.valid() && readLiveRowPaths(candidateQuery, &usdPathTok, 1, OVSTAGE_ORDINAL_MAX, present);
+    releaseCachedQuery(candidateQuery);
+    if (!read)
+        return false;
+    std::unordered_set<std::string> removed;
+    for (const std::string* path : candidates)
+    {
+        if (present.find(*path) == present.end())
+            removed.insert(*path);
+    }
+    if (removed.empty())
+        return true;
+
+    // No row of this drain patched the removed prims out of the source memos.
+    dropSourceCaches();
+    return applyIncrementalRemoval(removed);
 }
 
 bool OvstageChangeFeed::readKnownStructuralChanges(uint64_t ord0,
@@ -3367,10 +3590,21 @@ bool OvstageChangeFeed::drainRange(uint64_t ord0, uint64_t ord1)
     mSource.invalidateAttributeVocabulary();
 
     // ovstage only guarantees exact change membership at or above the retained-history
-    // frontier; below it, history may be coalesced or discarded. Fail closed if `ord0`
-    // predates the frontier (or it can't be determined) rather than delivering a partial
-    // diff and letting updateFromOvStage advance the cursor past lost changes.
-    if (!rangeWithinRetainedHistory(ord0))
+    // frontier; below it, history may be coalesced or discarded. Fail closed when the frontier
+    // can't be determined. A range that starts below it is still drained (REQ-PARSE-FEED-003
+    // AC-19): the ranged reads return what ovstage retains (a read it cannot serve still fails
+    // the drain), and the known prims are swept for removals whose record is gone.
+    // Compare as ovstage ordinals: until retention discards history the frontier is
+    // OVSTAGE_ORDINAL_MIN, which an unsigned comparison would read as the largest ordinal.
+    ovstage_ordinal_t frontier = 0;
+    if (!retainedHistoryFrontier(frontier))
+        return false;
+    const bool belowFrontier = static_cast<ovstage_ordinal_t>(ord0) < frontier;
+    // A rescan this range triggers reads the latest family membership: an ovstage query selects
+    // current paths, not the paths present at ord1. A structural seal past ord1 could put a prim
+    // added or deleted after the range into this drain, so hold the range, before any dispatch,
+    // until a drain reaches that seal.
+    if (belowFrontier && structuralAttributesSealedAfter(ord1))
         return false;
     // A skipped ordinal may carry known-prim edits no read of this drain covers (the known-path
     // read is ranged): the patched memos are suspect until a rescan drops them.
@@ -3380,7 +3614,7 @@ bool OvstageChangeFeed::drainRange(uint64_t ord0, uint64_t ord1)
     bool ok = true;
     {
         CARB_PROFILE_ZONE(0, "OvstageChangeFeed::structuralChangeCheck");
-        ok = reconcileStructuralChanges(ord0, ord1) && ok;
+        ok = reconcileStructuralChanges(ord0, ord1, belowFrontier) && ok;
     }
 
     {

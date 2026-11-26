@@ -940,10 +940,13 @@ public:
     }
 
     /// @brief Run a read-only hierarchy traversal scoped to root and its descendants.
-    /// Backends may materialize a fresh subtree for the duration of visit. Child
-    /// order, recursive matching semantics and object identity do not change.
-    /// Nested calls and exceptions restore the enclosing read context. No scope
-    /// persists across calls; incomplete reads must use the normal live fallback.
+    /// A backend that keeps a complete hierarchy current with its change feed may
+    /// serve the scope from it: the traversal then sees the stage as of the last
+    /// drain. Otherwise it may materialize a fresh subtree for the duration of
+    /// visit. Child order, recursive matching semantics and object identity do not
+    /// change. Nested calls and exceptions restore the enclosing read context. No
+    /// subtree a scope read persists across calls; incomplete reads must use the
+    /// normal live fallback.
     /// The callback must not author structural changes. Other backends need no
     /// special implementation: the default invokes the existing traversal.
     virtual void withSubtreeHierarchy(ObjectKey root, const std::function<void()>& visit) const

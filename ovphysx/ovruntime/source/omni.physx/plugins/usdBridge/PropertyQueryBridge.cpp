@@ -279,7 +279,7 @@ struct AuthoringComputeRigidBodyMass : public usdparser::AbstractComputeRigidBod
         for (auto& coll : rigidBodyRequest.colliders)
         {
             auto shapeDesc = coll.second;
-            if (shapeDesc->isTrigger && shapeDesc->collisionEnabled)
+            if (shapeDesc->isTrigger)
             {
                 hasTriggers = true;
                 index++; // Advance the index as it's used by getShapeMassInfo

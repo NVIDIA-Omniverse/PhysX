@@ -75,7 +75,7 @@
     {
       "id": 7,
       "prompt": "Before cloning /World/envs/env0, I populate a USD whose source box has a translated parent. Do I need RENDERING in the population so the box starts at its world position?",
-      "expected_output": "Populates through open_usd_with_desc with the physics population description, seals the population ordinal and then attaches; sealing composes the parent's transform, so it starts at its world position without RENDERING. RENDERING goes beside the description for colliders under native scene-graph instances or a renderer sharing the Stage, not for transforms.",
+      "expected_output": "Populates through open_usd_with_desc with the physics population description, seals the population ordinal and then attaches; sealing composes the parent's transform, so it starts at its world position without RENDERING. Supported native scene-graph instances work with physics alone; add RENDERING for point-instancer prototype geometry or a renderer sharing the Stage.",
       "files": [],
       "expectations": [
         "Uses open_usd_with_desc with descs from physics_population_descs() for initial USD population",

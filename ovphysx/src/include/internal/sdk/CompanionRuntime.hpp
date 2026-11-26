@@ -59,7 +59,12 @@ public:
     void leaveOperation()
     {
         std::lock_guard<std::mutex> lock(m_admissionMutex);
-        m_operations.erase(std::this_thread::get_id());
+        const std::map<std::thread::id, bool>::iterator found = m_operations.find(std::this_thread::get_id());
+        if (found == m_operations.end())
+            return;
+        if (found->second)
+            m_nativeAccessThreads.fetch_sub(1, std::memory_order_relaxed);
+        m_operations.erase(found);
     }
     bool enterTransition()
     {
@@ -100,11 +105,19 @@ public:
     {
         std::lock_guard<std::mutex> lock(m_admissionMutex);
         const std::map<std::thread::id, bool>::iterator found = m_operations.find(std::this_thread::get_id());
-        if (found != m_operations.end())
-            found->second = active;
+        if (found == m_operations.end() || found->second == active)
+            return;
+        found->second = active;
+        if (active)
+            m_nativeAccessThreads.fetch_add(1, std::memory_order_relaxed);
+        else
+            m_nativeAccessThreads.fetch_sub(1, std::memory_order_relaxed);
     }
     bool nativeAccessOnThisThread() const
     {
+        // Only this thread sets its own entry, so its update is visible here without the mutex.
+        if (m_nativeAccessThreads.load(std::memory_order_relaxed) == 0)
+            return false;
         std::lock_guard<std::mutex> lock(m_admissionMutex);
         const std::map<std::thread::id, bool>::const_iterator found = m_operations.find(std::this_thread::get_id());
         return found != m_operations.end() && found->second;
@@ -135,6 +148,8 @@ public:
 private:
     mutable std::mutex m_admissionMutex;
     std::map<std::thread::id, bool> m_operations;
+    // Entries of m_operations set to true.
+    std::atomic<uint32_t> m_nativeAccessThreads{0};
     std::thread::id m_transitionThread;
     uint32_t m_transitionDepth = 0;
     uint32_t m_jobTransitions = 0;

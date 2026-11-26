@@ -42,6 +42,9 @@
  *
  * @implements REQ-CAPI-ARTICULATION-NAMES-001
  * @covers AC-1 AC-2 AC-3 AC-4
+ *
+ * @implements REQ-CAPI-WARMUP-001
+ * @covers AC-1 AC-2 AC-3
  */
 
 #include "ovphysx/ovphysx.h"
@@ -74,6 +77,7 @@ using ovphysx::internal::getTensorApi;
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <exception>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -1968,6 +1972,32 @@ ovphysx_result_t ovphysx_warmup_if_needed(ovphysx_instance_handle_t handle, bool
     // Release shared lock before warmup (simulate may need locks)
     check_lock.unlock();
 
+    bool needsSimulation = false;
+    try
+    {
+        omni::physx::RuntimeErrorScope runtimeError;
+        omni::physx::runtime::getPhysxSimulationInterface().flushChanges(attachHandle);
+        const omni::physx::RuntimeResult preparation =
+            omni::physx::runtime::hasGpuDynamics(attachHandle, needsSimulation);
+        if (preparation != omni::physx::RuntimeResult::eSuccess || runtimeError.message()[0])
+            return set_error(OVPHYSX_API_ERROR, runtimeError.message()[0] ? runtimeError.message() :
+                             "failed to prepare physics warmup");
+    }
+    catch (const std::exception& error)
+    {
+        return set_error(OVPHYSX_API_ERROR, error.what());
+    }
+    catch (...)
+    {
+        return set_error(OVPHYSX_API_ERROR, "Unknown exception during physics warmup");
+    }
+    if (!needsSimulation)
+    {
+        owner.warmup_done.store(true, std::memory_order_release);
+        owner.warmup_attach_handle.store(attachHandle, std::memory_order_release);
+        return success();
+    }
+
     if (is_explicit_call) {
         CARB_LOG_INFO("[ovphysx] Explicit warmup: performing initial simulation step.");
     } else {
@@ -1975,9 +2005,9 @@ ovphysx_result_t ovphysx_warmup_if_needed(ovphysx_instance_handle_t handle, bool
                       "Call ovphysx_warmup() explicitly to control when this happens.");
     }
     
-    // PhysX requires elapsedSecs > 0 to dispatch a simulation step, so the warmup
-    // uses a timestep small enough that the state change is negligible.
-    constexpr float kWarmupDt = 1.0e-9f;  // 1 nanosecond - effectively zero
+    // Retain the legacy GPU initialization timestep. CPU-only attachments returned
+    // above without integrating.
+    constexpr float kWarmupDt = 1.0e-9f;
     // DirectGPU requires a complete simulate()+fetchResults() warm start before
     // tensor bindings read or write GPU simulation buffers. This stays synchronous
     // on the calling thread and creates no task. It shares the step job's
@@ -2031,7 +2061,6 @@ OVPHYSX_API ovphysx_result_t ovphysx_read_tensor_binding(
     if (lane.acquire(handle) == OVPHYSX_API_INVALID_STATE)
         return {OVPHYSX_API_INVALID_STATE};
 
-    // Auto-warmup if needed (requires one simulation step before tensor reads)
     {
         ovphysx_result_t warmup_result = ovphysx_warmup_if_needed(handle, /*is_explicit_call=*/false);
         if (warmup_result.status != OVPHYSX_API_SUCCESS)
@@ -3085,7 +3114,6 @@ OVPHYSX_API ovphysx_result_t ovphysx_write_tensor_binding(
     if (lane.acquire(handle) == OVPHYSX_API_INVALID_STATE)
         return {OVPHYSX_API_INVALID_STATE};
 
-    // Auto-warmup if needed (requires one simulation step before tensor reads)
     {
         ovphysx_result_t warmup_result = ovphysx_warmup_if_needed(handle, /*is_explicit_call=*/false);
         if (warmup_result.status != OVPHYSX_API_SUCCESS)
@@ -3136,7 +3164,6 @@ OVPHYSX_API ovphysx_result_t ovphysx_write_tensor_binding_masked(
     if (lane.acquire(handle) == OVPHYSX_API_INVALID_STATE)
         return {OVPHYSX_API_INVALID_STATE};
 
-    // Auto-warmup if needed (requires one simulation step before tensor reads)
     {
         ovphysx_result_t warmup_result = ovphysx_warmup_if_needed(handle, /*is_explicit_call=*/false);
         if (warmup_result.status != OVPHYSX_API_SUCCESS)

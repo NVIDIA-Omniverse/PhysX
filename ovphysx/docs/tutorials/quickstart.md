@@ -91,10 +91,10 @@ stage.destroy()
 ```
 
 OVStage populates physics only through ovphysx's physics population description;
-its plain `open_usd()` populates `RENDERING` alone. For arbitrary USD populate the
-description with RENDERING beside it, as above; the description alone
-(`physics_population_descs()`) is only safe when the content is known not to put
-physics under native scene-graph instances — refer to
+its plain `open_usd()` populates `RENDERING` alone. Add RENDERING beside the
+description, as above, for a renderer or point-instancer prototype geometry.
+The description alone (`physics_population_descs()`) supports native USD
+scene-graph instances subject to limitations — refer to
 [Populating physics](../ovstage_integration.md#populating-physics-the-physics-population-description).
 
 ### C/C++

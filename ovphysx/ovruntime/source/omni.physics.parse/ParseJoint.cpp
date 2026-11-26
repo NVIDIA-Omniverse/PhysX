@@ -358,12 +358,6 @@ PreparedJoint prepareJointStructure(ParseContext& ctx, ObjectKey key, const Join
     PreparedJoint input;
     input.key = key;
     input.info = info;
-    // Diagnose on the coordinator: frozen attribute reads also run on worker threads,
-    // where logging and its one-time initialization would violate the fill contract.
-    const bool hasAxis = info.type == eJointRevolute || info.type == eJointPrismatic ||
-                         info.type == eJointSpherical || info.type == eJointD6;
-    if (hasAxis && src.hasAuthoredAttribute(key, tok.physxJointMaxJointVelocity))
-        warnDeprecatedJointVelocity();
     if (info.type == eJointRevolute || info.type == eJointPrismatic)
     {
         const bool rotational = info.type == eJointRevolute;
@@ -407,10 +401,20 @@ PreparedJoint prepareJointStructure(ParseContext& ctx, ObjectKey key, const Join
     return input;
 }
 
+void diagnosePreparedJoint(const PreparedJoint& input)
+{
+    // A value test, not hasAuthoredAttribute: a resolved-value backend answers that `true` for
+    // everything it publishes (ADR-0020), which warned on every joint. The fallback is the
+    // unlimited sentinel (see hasAxisVelocityLimitOpinion), so only a finite value was authored.
+    if (input.prepared && hasAxisVelocityLimitOpinion(clamped(input.legacyMaxVelocity, FLT_MAX)))
+        warnDeprecatedJointVelocity();
+}
+
 PreparedJoint prepareJoint(ParseContext& ctx, ObjectKey key, const JointInfo& info)
 {
     PreparedJoint input = prepareJointStructure(ctx, key, info);
     readJointAttributes(ctx.source(), ctx.knownTokens(), ctx.jointReadTokens(), input);
+    diagnosePreparedJoint(input);
     return input;
 }
 

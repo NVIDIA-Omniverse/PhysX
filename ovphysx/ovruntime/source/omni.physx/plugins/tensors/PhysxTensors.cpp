@@ -171,8 +171,8 @@ void tensorsInit()
 
 void tensorsShutdown()
 {
-    if (!g_tensorsStarted)
-        return;
+    // Initialization can throw after publishing resources but before setting this flag.
+    // Cleanup follows the resources that exist, including an incompletely started backend.
     g_tensorsStarted = false;
 
     // Release event subscriptions and listeners while Carbonite is still alive.
@@ -182,9 +182,10 @@ void tensorsShutdown()
     delete g_simEventListener;
     g_simEventListener = nullptr;
 
-    if (OmniPhysX::getInstance().tensorBackend)
+    OmniPhysX* runtime = OmniPhysX::getInstanceCheck();
+    if (runtime && runtime->tensorBackend)
     {
-        OmniPhysX::getInstance().tensorBackend->shutdown();
+        runtime->tensorBackend->shutdown();
     }
 
     g_physx = nullptr;
@@ -193,9 +194,9 @@ void tensorsShutdown()
 
     // Finally, destroy the simulation backend once all external references
     // (stage update nodes, PhysX callbacks) have been removed.
-    if (OmniPhysX::getInstance().tensorBackend)
+    if (runtime)
     {
-        OmniPhysX::getInstance().tensorBackend.reset();
+        runtime->tensorBackend.reset();
     }
 }
 

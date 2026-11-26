@@ -4,7 +4,7 @@ description: Read ovphysx simulation output with the ovstage-native output-read 
 license: Apache-2.0
 compatibility: "Requires matching ovphysx headers/library with the task-based session API and an attached ovstage Stage; supports the Python wheel and C SDK. Python session reads create Warp arrays and need a writable Warp cache directory. If the default cache location is not writable, set WARP_CACHE_PATH before Warp is initialized."
 metadata:
-  author: "NVIDIA Omniverse Physics Team"
+  author: "NVIDIA Corporation"
   version: "0.4.0"
   tags: "ovphysx, ovstage, physics-output, query-read"
 ---
@@ -146,8 +146,10 @@ names. Resolve them through the attached Stage's dictionary: `ovstage.PathDictio
 - Character controllers use `SimObjectType.CHARACTER_CONTROLLER`, keyed by the
   capsule prim carrying `PhysxCharacterControllerAPI`. The type has no readable
   columns. Read the controller prim as `RIGID_BODY` `position` and `orientation`:
-  the backing actor's global position and the controller prim's world orientation,
-  with the capsule-axis correction applied. The pose updates on the step after `move`.
+  the backing actor's global position and, while the up axis is unchanged, the
+  prim's creation local-to-world rotation. Later transform edits do not update
+  that rotation. The pose updates on the step after `move`. See
+  [controller limitations](../../docs/read_write/limitations.md).
 - SDF collision shapes use `SimObjectType.SDF_SHAPE` and have no readable
   columns. Evaluate them with `physx.evaluate_sdf_shapes(points, out, pattern=...)`:
   points `[N, Q, 3]` in mesh-local space, out `[N, Q, 4]` (gradient, then

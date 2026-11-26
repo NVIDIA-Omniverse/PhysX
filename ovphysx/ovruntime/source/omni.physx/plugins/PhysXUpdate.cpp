@@ -795,9 +795,14 @@ namespace
 // @covers AC-4
 std::shared_ptr<RuntimeCallbackStorage> gCallbackStorage;
 thread_local RuntimeCallbackState* gNativeCallbackState = nullptr;
+// RuntimeCallbackScopes alive in the process. Each restores the state it replaced, so at zero every
+// thread's and task's state is null. A caller's own scopes are sequenced before its check.
+std::atomic<uint32_t> gLiveCallbackScopes{ 0 };
 
 RuntimeCallbackState* callbackState()
 {
+    if (gLiveCallbackScopes.load(std::memory_order_relaxed) == 0)
+        return nullptr;
     const std::shared_ptr<RuntimeCallbackStorage> storage =
         std::atomic_load_explicit(&gCallbackStorage, std::memory_order_acquire);
     if (!storage)
@@ -849,6 +854,8 @@ void shutdownRuntimeCallbacks()
 // storage; live-runtime callback mutation keeps its existing accessor.
 bool runtimeCallbackActive() noexcept
 {
+    if (gLiveCallbackScopes.load(std::memory_order_relaxed) == 0)
+        return false;
     const std::shared_ptr<RuntimeCallbackStorage> storage =
         std::atomic_load_explicit(&gCallbackStorage, std::memory_order_acquire);
     return runtimeCallbackActive(storage ? storage->tasking->getTaskContext() : carb::tasking::kInvalidTaskContext);
@@ -856,9 +863,13 @@ bool runtimeCallbackActive() noexcept
 
 bool runtimeCallbackActive(uint64_t taskContext) noexcept
 {
+    if (gLiveCallbackScopes.load(std::memory_order_relaxed) == 0)
+        return false;
+    if (taskContext == carb::tasking::kInvalidTaskContext)
+        return gNativeCallbackState != nullptr && gNativeCallbackState->depth != 0;
     const std::shared_ptr<RuntimeCallbackStorage> storage =
         std::atomic_load_explicit(&gCallbackStorage, std::memory_order_acquire);
-    if (!storage || taskContext == carb::tasking::kInvalidTaskContext)
+    if (!storage)
         return gNativeCallbackState != nullptr && gNativeCallbackState->depth != 0;
     const RuntimeCallbackState* state =
         static_cast<const RuntimeCallbackState*>(storage->tasking->getTaskStorage(storage->key));
@@ -875,12 +886,14 @@ RuntimeCallbackScope::RuntimeCallbackScope(AttachHandle attach, bool preStep, co
     mState.depth = mPrevious ? mPrevious->depth + 1 : 1;
     mState.preStepOwner = preStep ? attach : omni::physics::kNoAttach;
     mState.customOwner = customOwner;
+    gLiveCallbackScopes.fetch_add(1, std::memory_order_relaxed);
     setCallbackState(&mState);
 }
 
 RuntimeCallbackScope::~RuntimeCallbackScope()
 {
     setCallbackState(mPrevious);
+    gLiveCallbackScopes.fetch_sub(1, std::memory_order_relaxed);
 }
 
 AttachHandle preStepCallbackOwner()
@@ -967,9 +980,14 @@ RuntimeExecutionScope::RuntimeExecutionScope(AttachHandle attach, bool allowPend
         runtimeOperationCount().fetch_add(1, std::memory_order_relaxed);
         mAllowed = mState->pendingOwner == omni::physics::kNoAttach || allowPendingOwner;
         // A lease obtained just before retirement must not resurrect the owner.
-        if (mOwner && UsdLoad::getUsdLoad()->getAttachedStageByHandle(attach) != mOwner.get())
+        if (mOwner && !mOwner->published.load())
             mAllowed = false;
     }
+}
+
+bool RuntimeExecutionScope::holdsPublished(AttachHandle attach) const
+{
+    return mAllowed && mOwner && mOwner->getAttachHandle() == attach && mOwner->published.load();
 }
 
 RuntimeExecutionScope::~RuntimeExecutionScope()

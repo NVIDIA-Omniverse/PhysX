@@ -4,7 +4,7 @@ description: Push caller-owned bulk control inputs and state into an ovphysx sim
 license: Apache-2.0
 compatibility: "Requires matching ovphysx headers/library with the task-based session API and an attached ovstage Stage; supports the Python wheel and C SDK. Python session writes create Warp arrays and need a writable Warp cache directory. If the default cache location is not writable, set WARP_CACHE_PATH before Warp is initialized."
 metadata:
-  author: "NVIDIA Omniverse Physics Team"
+  author: "NVIDIA Corporation"
   version: "0.3.0"
   tags: "ovphysx, ovstage, physics-write, control-input"
 ---

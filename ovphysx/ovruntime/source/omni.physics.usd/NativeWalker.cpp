@@ -1753,8 +1753,8 @@ void emitVehicleAutoGearBox(ScannedStage& out, parse::ParseContext& ctx, parse::
 }
 
 // Character-controller emit. Requires the prim to be a UsdGeomCapsule,
-// reads capsule radius/height + world transform (translation + scale
-// via GfTransform), and the simulationOwner relationship from
+// reads capsule radius/height + world transform (translation, rotation,
+// and scale via GfTransform), and the simulationOwner relationship from
 // PhysxCharacterControllerAPI. Per-axis scale baking: radius scaled by
 // sc[1], halfHeight by sc[2]. parse-lib's parseCct resolves slopeLimit
 // + the scene ObjectId.
@@ -1763,7 +1763,7 @@ void emitVehicleAutoGearBox(ScannedStage& out, parse::ParseContext& ctx, parse::
 // @covers AC-4 AC-7
 //
 // @implements REQ-PARSE-CCT-001
-// @covers AC-1 AC-2 AC-3
+// @covers AC-1 AC-2 AC-3 AC-6
 void emitCct(ScannedStage& out, UsdWalkCtx& impl, parse::ParseContext& ctx,
              parse::ObjectKey key, const PXR_NS::UsdPrim& prim)
 {
@@ -1774,9 +1774,11 @@ void emitCct(ScannedStage& out, UsdWalkCtx& impl, parse::ParseContext& ctx,
     }
 
     PXR_NS::UsdGeomXformable xform(prim);
-    const PXR_NS::GfTransform tr(xform.ComputeLocalToWorldTransform(PXR_NS::UsdTimeCode()));
+    // Default time, as the rigid-body path's UsdGeomXformCache reads it. UsdTimeCode() is time 0.
+    const PXR_NS::GfTransform tr(xform.ComputeLocalToWorldTransform(PXR_NS::UsdTimeCode::Default()));
     const PXR_NS::GfVec3d sc    = tr.GetScale();
     const PXR_NS::GfVec3d trans = tr.GetTranslation();
+    const PXR_NS::GfQuatd rot   = tr.GetRotation().GetQuat();
 
     double radiusAttr = 1.0, heightAttr = 1.0;
     PXR_NS::UsdGeomCapsule cap(prim);
@@ -1788,6 +1790,7 @@ void emitCct(ScannedStage& out, UsdWalkCtx& impl, parse::ParseContext& ctx,
     info.halfHeight = float(sc[2]) * float(heightAttr) * 0.5f;
     info.scale      = { float(sc[0]), float(sc[1]), float(sc[2]) };
     info.pos        = { float(trans[0]), float(trans[1]), float(trans[2]) };
+    info.rotation   = toFloat4(PXR_NS::GfQuatf(rot));
 
     PXR_NS::PhysxSchemaPhysxCharacterControllerAPI usdCct(prim);
     if (PXR_NS::UsdRelationship rel = usdCct.GetSimulationOwnerRel())

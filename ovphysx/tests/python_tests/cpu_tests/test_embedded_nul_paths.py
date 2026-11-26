@@ -74,7 +74,7 @@ def test_create_tensor_binding_rejects_embedded_nul_prim_paths(boxes_scene):
 
 
 def test_create_sdf_view_rejects_embedded_nul(physx_sdk):
-    with pytest.warns(DeprecationWarning, match="SDF views are deprecated"):
+    with pytest.warns(DeprecationWarning, match=r"^ovphysx SDF views are deprecated.*evaluate_sdf_shapes.*SDF_SHAPE"):
         with pytest.raises(RuntimeError, match="embedded NUL"):
             physx_sdk.create_sdf_view(pattern=_NUL_PATH, max_query_points=1)
 

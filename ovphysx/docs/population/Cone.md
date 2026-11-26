@@ -14,7 +14,7 @@ Cone geometry along axis. With PhysicsCollisionAPI applied it becomes a [PhysX](
 
 ## What USD population writes
 
-Geometry attributes of a Gprim are published only from the curated list (size, radius, height, axis, points, faceVertexIndices, faceVertexCounts, holeIndices, orientation, doubleSided) and only when the prim carries a shape-consuming API such as PhysicsCollisionAPI. For a Cone that is radius, height and axis. extent and normals are never published. The producer additionally derives physxConvexGeometry:margin = 0.0 on Cylinder and Cone colliders when the free attribute is unauthored. A Cone without a shape API gets a row only as an ancestor or relationship target, with no geometry.
+Geometry attributes of a Gprim are published only from the curated list (size, radius, height, axis, points, faceVertexIndices, faceVertexCounts, holeIndices, orientation, doubleSided) on shape-consuming APIs such as PhysicsCollisionAPI, direct Gprim children of non-Gprim colliders, and Boundable targets of physics relationships. The Cone dimensions radius, height and axis are selected. extent and normals are never published. The producer additionally derives physxConvexGeometry:margin = 0.0 on Cylinder and Cone colliders when the free attribute is unauthored. A Cone included only as an ancestor has no geometry selected.
 
 ## Columns
 

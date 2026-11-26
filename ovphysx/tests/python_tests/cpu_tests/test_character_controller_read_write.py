@@ -156,15 +156,20 @@ def test_character_controller_async_session_metadata(
 @pytest.mark.parametrize("axis", ["X", "Y", "Z"])
 @pytest.mark.parametrize("scale", [(1, 1, 1), (2, 3, 4)])
 @pytest.mark.parametrize("use_cache", [False, True])
-def test_character_controller_publishes_prim_frame(physx_sdk_cpu, tmp_path, axis, scale, use_cache):
-    """Scene publication removes the capsule actor's axis rotation and preserves scale."""
+@pytest.mark.parametrize("rotated", [False, True])
+def test_character_controller_publishes_prim_frame(physx_sdk_cpu, tmp_path, axis, scale, use_cache, rotated):
+    """Scene publication preserves the controller's creation orientation and scale."""
     scene = tmp_path / "controller.usda"
+    orient = 'quatf xformOp:orient = (0.70710678, 0, 0, 0.70710678)\n        ' if rotated else ''
+    order = '["xformOp:translate", "xformOp:orient", "xformOp:scale"]' if rotated else '["xformOp:translate", "xformOp:scale"]'
     scene.write_text(
         _SCENE.read_text(encoding="utf-8")
         .replace('token axis = "Y"', f'token axis = "{axis}"')
         .replace('physxCharacterController:upAxis = "Y"', f'physxCharacterController:upAxis = "{axis}"')
         .replace("gravityMagnitude = 10", "gravityMagnitude = 0")
-        .replace("xformOp:scale = (1, 1, 1)", f"xformOp:scale = {scale}"),
+        .replace("xformOp:scale = (1, 1, 1)", f"xformOp:scale = {scale}")
+        .replace('uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]',
+                 f'{orient}uniform token[] xformOpOrder = {order}'),
         encoding="utf-8",
     )
     stage = attach_usd_with_ovstage(physx_sdk_cpu, str(scene))
@@ -173,13 +178,17 @@ def test_character_controller_publishes_prim_frame(physx_sdk_cpu, tmp_path, axis
         assert sum(group.prim_count for group in read.groups) == 2
         for group in read.groups:
             targets = np.asarray(group.tensors[0].numpy()).reshape(group.prim_count, 4)
-            expected_targets = np.tile([0.0, 0.0, 0.0, 1.0], (group.prim_count, 1))
-            np.testing.assert_allclose(targets, expected_targets, atol=1e-5, rtol=0)
+            expected_target = np.array([0.0, 0.0, 2**-0.5, 2**-0.5] if rotated else [0.0, 0.0, 0.0, 1.0])
+            np.testing.assert_allclose(np.linalg.norm(targets, axis=1), 1.0, atol=1e-5, rtol=0)
+            np.testing.assert_allclose(np.abs(targets @ expected_target), 1.0, atol=1e-5, rtol=0)
     cache_context = OvStageOutputCache(physx_sdk_cpu) if use_cache else nullcontext(None)
     with cache_context as cache, ovstage.PathDictionary(stage) as paths:
         with paths.create_path_list_from_strings([_CONTROLLER]) as path_list:
             with stage.query_from_path_list(path_list) as query:
                 for ordinal in (2, 3):
+                    assert _commit_move(
+                        physx_sdk_cpu, stage, np.array([[1.0, 0.0, 0.0]], np.float32), pattern=_CONTROLLER
+                    ) == [_CONTROLLER]
                     step_and_write_to_ovstage(
                         physx_sdk_cpu,
                         dt=1.0 / 60.0,
@@ -200,5 +209,7 @@ def test_character_controller_publishes_prim_frame(physx_sdk_cpu, tmp_path, axis
                                 matrices.append(rows[column.data_row_index(0)].copy())
                     assert len(matrices) == 1
                     expected = np.diag([*scale, 1.0])
-                    expected[3, :3] = [0.0, 5.0, 0.0]
+                    if rotated:
+                        expected[:2, :2] = [[0.0, scale[0]], [-scale[1], 0.0]]
+                    expected[3, :3] = [float(ordinal - 1), 5.0, 0.0]
                     np.testing.assert_allclose(matrices[0], expected, atol=1e-5, rtol=0)

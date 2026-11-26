@@ -9,6 +9,12 @@
 get_filename_component(SCRIPT_DIR "${CMAKE_CURRENT_LIST_FILE}" DIRECTORY)
 get_filename_component(PROJECT_ROOT "${SCRIPT_DIR}/.." ABSOLUTE)
 
+# Licenses for third-party source incorporated into ovphysx.
+set(OVPHYSX_SOURCE_COMPONENT_LICENSES
+    "${PROJECT_ROOT}/tools/internal-licenses/dlpack-LICENSE.txt"
+    "${PROJECT_ROOT}/tools/internal-licenses/OpenUSD-LICENSE.txt"
+    "${PROJECT_ROOT}/tools/internal-licenses/vhacd-LICENSE.txt")
+
 # Every script-mode entry point includes this file, so the Windows CMake floor is
 # enforced here for all of them (`cmake -P` never reads CMakeLists.txt).
 include("${PROJECT_ROOT}/cmake/RequireCMakeVersion.cmake")

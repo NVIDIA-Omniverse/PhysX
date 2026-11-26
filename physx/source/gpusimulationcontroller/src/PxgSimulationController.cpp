@@ -751,6 +751,7 @@ namespace physx
 
 		PxCudaKernelParam kernelParams[] = { PX_CUDA_KERNEL_PARAM(boundsPtr), PX_CUDA_KERNEL_PARAM(transformCachePtr),
 											 PX_CUDA_KERNEL_PARAM(cpuBounds), PX_CUDA_KERNEL_PARAM(cpuTransforms),
+											 PX_CUDA_KERNEL_PARAM(totalTransformCacheSize),
 											 PX_CUDA_KERNEL_PARAM(changes),	 PX_CUDA_KERNEL_PARAM(numChanges),
 											 PX_CUDA_KERNEL_PARAM(shapeSims), PX_CUDA_KERNEL_PARAM(bodySims),
 											 PX_CUDA_KERNEL_PARAM(articulations), PX_CUDA_KERNEL_PARAM(shapes) };

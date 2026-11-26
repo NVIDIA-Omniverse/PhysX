@@ -35,8 +35,8 @@ unowned queries and CPU instances.
   checked still pending, the evaluation is called with the stream alone, the event alone, and both.
 - Python, DirectGPU: two points then five through fresh calls; the whole set against the pattern; a pattern
   matching nothing; N of 65536; an evaluation after `detach_ovstage` and a reload.
-- Python, CPU: host arrays; a non-C-contiguous (strided) array; an empty pattern, a pattern with an embedded NUL,
-  an oversized pattern component.
+- Python, CPU: host arrays; a non-C-contiguous (strided) array; an empty pattern, an empty `prim_paths` list with
+  no pattern, a pattern with an embedded NUL, an oversized pattern component.
 - C and Python, without an instance: the writability of `position` on SDF_SHAPE.
 
 ## Then
@@ -57,9 +57,10 @@ unowned queries and CPU instances.
 - The five-point call agrees with the two-point one on their shared points and reads +x, +y and -z gradients
   inside; the whole set equals the pattern; a pattern matching nothing says no SDF shape matched; N of 65536 raises
   `RuntimeError` naming the 65535 limit; the reloaded cube evaluates as before (AC-4).
-- Host arrays raise `RuntimeError` naming the CUDA device, the strided array and the empty pattern `ValueError`,
-  and the NUL and oversized patterns `RuntimeError` (AC-4).
+- Host arrays raise `RuntimeError` naming the CUDA device, the strided array, the empty pattern and the empty
+  `prim_paths` list `ValueError`, and the NUL and oversized patterns `RuntimeError` (AC-4).
 - SDF_SHAPE has no writable attribute: `position` classifies as UNCLASSIFIED in both languages (AC-1).
+- The five SDF-view compiler messages in `ovphysx_legacy.h` name `ovphysx_evaluate_sdf_shapes`, and the Python `create_sdf_view` `DeprecationWarning` names `evaluate_sdf_shapes`. `test_create_sdf_view_rejects_embedded_nul` checks the warning text; `test_legacy_c_successor_messages` checks each C declaration and `test_sdf_python_stub_successor_message` checks the stub (AC-3).
 
 ## Test locations
 
@@ -68,3 +69,4 @@ unowned queries and CPU instances.
   test_geometry_query_after_primary.c (the `c_api_compatibility_test` target)
 - ovphysx/tests/python_tests/test_sdf_shapes_gpu.py
 - ovphysx/tests/python_tests/cpu_tests/test_sdf_shapes_cpu.py
+- ovphysx/tests/python_tests/cpu_tests/test_legacy_successor_messages.py

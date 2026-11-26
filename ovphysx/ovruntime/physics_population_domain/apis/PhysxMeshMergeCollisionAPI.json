@@ -21,7 +21,7 @@
   "interactions": [
     {
       "with": "CollectionAPI",
-      "rule": "Both walkers treat the API as a registered custom shape and build one merged mesh from the members of CollectionAPI:collisionmeshes on the same prim, with the collider's physics:approximation: members in path order, faces reversed to right-handed where the member is left-handed or its transform reflects, members with inconsistent topology skipped. A collider whose members supply no geometry emits no shape. Direct Gprim children of the collider are populated through collider_child_geometry and direct collection targets through physics_target; a member reached only by expanding another target needs the rendering domain to supply its geometry."
+      "rule": "Both walkers treat the API as a registered custom shape and build one merged mesh from the members of CollectionAPI:collisionmeshes on the same prim, with the collider's physics:approximation: members in path order, faces reversed to right-handed when exactly one of the member being left-handed and its transform reflecting holds, members with inconsistent topology skipped. A collider whose members supply no geometry emits no shape. Direct Gprim children of the collider are populated through collider_child_geometry and direct collection targets through physics_target; a member reached only by expanding another target needs the rendering domain to supply its geometry."
     }
   ]
 }

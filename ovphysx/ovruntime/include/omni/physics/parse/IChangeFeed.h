@@ -171,13 +171,15 @@ public:
     ///   - HOLD — a consumer committed part of a batch and then failed (an OnChangeFn
     ///     returned false). The range is still valid; the caller must hold its cursor
     ///     and REDELIVER the same range on the next drain (retry).
-    ///   - UNSERVABLE — the range cannot be served: `from` predates the retained-history
-    ///     frontier, or a read/enqueue/fetch failed. Retrying the same range never
+    ///   - UNSERVABLE — the range cannot be served: a read/enqueue/fetch failed, or the
+    ///     backend cannot tell how much history it retains. Retrying the same range never
     ///     succeeds; the caller must RE-ATTACH (re-parse from a fresh sealed ordinal).
-    /// The caller distinguishes them out of band — e.g. probe whether `from` is within
-    /// retained history, or re-attach after N consecutive failures. Folding the
-    /// distinction into the result (an {Ok, Hold, Unservable} status) so the caller can
-    /// auto-recover is the open question ADR-0003 / ADR-0006 track; today
+    ///     A `from` below the retained-history frontier is not unservable by itself: the
+    ///     ovstage feed drains it and sweeps the known prims for removals, or returns false
+    ///     until `to` reaches the newest structural seal (REQ-PARSE-FEED-003 AC-19).
+    /// The caller distinguishes them out of band — e.g. re-attach after N consecutive
+    /// failures. Folding the distinction into the result (an {Ok, Hold, Unservable}
+    /// status) so the caller can auto-recover is the open question ADR-0003 tracks; today
     /// `updateFromOvStage` treats every false as HOLD, so an unservable range stalls
     /// until a re-attach is triggered out of band.
     virtual bool drainRange(uint64_t from, uint64_t to)

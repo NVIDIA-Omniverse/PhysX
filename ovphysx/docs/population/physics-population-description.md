@@ -201,12 +201,78 @@ Prims:
             - TARGETS
               - OR — *reaches_physics*
                 - OR — *physics_prim*
-                  - HAS_SCHEMA `OmniPhysicsAttachment`, `OmniPhysicsElementCollisionFilter`, `OmniPhysicsTetXformAttachment`, `OmniPhysicsTriTriAttachment`, `OmniPhysicsVtxCrvAttachment`, `OmniPhysicsVtxTetAttachment`, `OmniPhysicsVtxTriAttachment`, `OmniPhysicsVtxVtxAttachment`, `OmniPhysicsVtxXformAttachment`, `PhysicsCollisionGroup`, `PhysicsDistanceJoint`, `PhysicsFixedJoint`, `PhysicsJoint`, `PhysicsPrismaticJoint`, `PhysicsRevoluteJoint`, `PhysicsScene`, `PhysicsSphericalJoint`, `PhysxParticleSystem`, `PhysxPhysicsGearJoint`, `PhysxPhysicsJointInstancer`, `PhysxPhysicsRackAndPinionJoint`, `PhysxVehicleTireFrictionTable`, `NewtonArticulationRootAPI`, `NewtonCollisionAPI`, `NewtonJointAPI`, `NewtonMeshCollisionAPI`, `NewtonMimicAPI`, `NewtonSceneAPI`, `OmniPhysicsBaseMaterialAPI`, `OmniPhysicsBodyAPI`, `OmniPhysicsDeformableBodyAPI`, `OmniPhysicsDeformableMaterialAPI`, `OmniPhysicsSurfaceDeformableMaterialAPI`, `OmniPhysicsSurfaceDeformableSimAPI`, `OmniPhysicsVolumeDeformableSimAPI`, `PhysicsArticulationRootAPI`, `PhysicsCollisionAPI`, `PhysicsMaterialAPI`, `PhysicsRigidBodyAPI`, `PhysxAutoDeformableAttachmentAPI`, `PhysxCharacterControllerAPI`, `PhysxDeformableMaterialAPI`, `PhysxDiffuseParticlesAPI`, `PhysxForceAPI`, `PhysxPBDMaterialAPI`, `PhysxParticleAPI`, `PhysxParticleAnisotropyAPI`, `PhysxParticleIsosurfaceAPI`, `PhysxParticleSamplingAPI`, `PhysxParticleSetAPI`, `PhysxParticleSmoothingAPI`, `PhysxSurfaceDeformableMaterialAPI`, `PhysxVehicleAPI`, `PhysxVehicleAckermannSteeringAPI`, `PhysxVehicleAutoGearBoxAPI`, `PhysxVehicleClutchAPI`, `PhysxVehicleContextAPI`, `PhysxVehicleControllerAPI`, `PhysxVehicleDriveBasicAPI`, `PhysxVehicleDriveStandardAPI`, `PhysxVehicleEngineAPI`, `PhysxVehicleGearsAPI`, `PhysxVehicleMultiWheelDifferentialAPI`, `PhysxVehicleSteeringAPI`, `PhysxVehicleSuspensionAPI`, `PhysxVehicleSuspensionComplianceAPI`, `PhysxVehicleTankControllerAPI`, `PhysxVehicleTankDifferentialAPI`, `PhysxVehicleTireAPI`, `PhysxVehicleWheelAPI`, `PhysxVehicleWheelAttachmentAPI`, `PhysxVehicleWheelControllerAPI`
-                  - HAS_APPLIED_SCHEMA_IN_NAMESPACE `PhysxDrivePerformanceEnvelopeAPI`, `PhysxJointAxisAPI`, `PhysxTendonAttachmentAPI`, `PhysxTendonAttachmentLeafAPI`, `PhysxTendonAttachmentRootAPI`, `PhysxTendonAxisAPI`, `PhysxTendonAxisRootAPI`, `PhysxVehicleBrakesAPI`, `PhysxVehicleNonlinearCommandResponseAPI`
+
+                  ```text
+                  (HAS_SCHEMA OmniPhysicsAttachment, OmniPhysicsElementCollisionFilter,
+                  OmniPhysicsTetXformAttachment, OmniPhysicsTriTriAttachment,
+                  OmniPhysicsVtxCrvAttachment, OmniPhysicsVtxTetAttachment,
+                  OmniPhysicsVtxTriAttachment, OmniPhysicsVtxVtxAttachment,
+                  OmniPhysicsVtxXformAttachment, PhysicsCollisionGroup, PhysicsDistanceJoint,
+                  PhysicsFixedJoint, PhysicsJoint, PhysicsPrismaticJoint, PhysicsRevoluteJoint,
+                  PhysicsScene, PhysicsSphericalJoint, PhysxParticleSystem, PhysxPhysicsGearJoint,
+                  PhysxPhysicsJointInstancer, PhysxPhysicsRackAndPinionJoint,
+                  PhysxVehicleTireFrictionTable, NewtonArticulationRootAPI, NewtonCollisionAPI,
+                  NewtonJointAPI, NewtonMeshCollisionAPI, NewtonMimicAPI, NewtonSceneAPI,
+                  OmniPhysicsBaseMaterialAPI, OmniPhysicsBodyAPI, OmniPhysicsDeformableBodyAPI,
+                  OmniPhysicsDeformableMaterialAPI, OmniPhysicsSurfaceDeformableMaterialAPI,
+                  OmniPhysicsSurfaceDeformableSimAPI, OmniPhysicsVolumeDeformableSimAPI,
+                  PhysicsArticulationRootAPI, PhysicsCollisionAPI, PhysicsMaterialAPI,
+                  PhysicsRigidBodyAPI, PhysxAutoDeformableAttachmentAPI,
+                  PhysxCharacterControllerAPI, PhysxDeformableMaterialAPI,
+                  PhysxDiffuseParticlesAPI, PhysxForceAPI, PhysxPBDMaterialAPI, PhysxParticleAPI,
+                  PhysxParticleAnisotropyAPI, PhysxParticleIsosurfaceAPI,
+                  PhysxParticleSamplingAPI, PhysxParticleSetAPI, PhysxParticleSmoothingAPI,
+                  PhysxSurfaceDeformableMaterialAPI, PhysxVehicleAPI,
+                  PhysxVehicleAckermannSteeringAPI, PhysxVehicleAutoGearBoxAPI,
+                  PhysxVehicleClutchAPI, PhysxVehicleContextAPI, PhysxVehicleControllerAPI,
+                  PhysxVehicleDriveBasicAPI, PhysxVehicleDriveStandardAPI, PhysxVehicleEngineAPI,
+                  PhysxVehicleGearsAPI, PhysxVehicleMultiWheelDifferentialAPI,
+                  PhysxVehicleSteeringAPI, PhysxVehicleSuspensionAPI,
+                  PhysxVehicleSuspensionComplianceAPI, PhysxVehicleTankControllerAPI,
+                  PhysxVehicleTankDifferentialAPI, PhysxVehicleTireAPI, PhysxVehicleWheelAPI,
+                  PhysxVehicleWheelAttachmentAPI, PhysxVehicleWheelControllerAPI OR
+                  HAS_APPLIED_SCHEMA_IN_NAMESPACE PhysxDrivePerformanceEnvelopeAPI,
+                  PhysxJointAxisAPI, PhysxTendonAttachmentAPI, PhysxTendonAttachmentLeafAPI,
+                  PhysxTendonAttachmentRootAPI, PhysxTendonAxisAPI, PhysxTendonAxisRootAPI,
+                  PhysxVehicleBrakesAPI, PhysxVehicleNonlinearCommandResponseAPI)
+                  ```
                 - HAS_DESCENDANT
-                  - OR — *physics_prim*
-                    - HAS_SCHEMA `OmniPhysicsAttachment`, `OmniPhysicsElementCollisionFilter`, `OmniPhysicsTetXformAttachment`, `OmniPhysicsTriTriAttachment`, `OmniPhysicsVtxCrvAttachment`, `OmniPhysicsVtxTetAttachment`, `OmniPhysicsVtxTriAttachment`, `OmniPhysicsVtxVtxAttachment`, `OmniPhysicsVtxXformAttachment`, `PhysicsCollisionGroup`, `PhysicsDistanceJoint`, `PhysicsFixedJoint`, `PhysicsJoint`, `PhysicsPrismaticJoint`, `PhysicsRevoluteJoint`, `PhysicsScene`, `PhysicsSphericalJoint`, `PhysxParticleSystem`, `PhysxPhysicsGearJoint`, `PhysxPhysicsJointInstancer`, `PhysxPhysicsRackAndPinionJoint`, `PhysxVehicleTireFrictionTable`, `NewtonArticulationRootAPI`, `NewtonCollisionAPI`, `NewtonJointAPI`, `NewtonMeshCollisionAPI`, `NewtonMimicAPI`, `NewtonSceneAPI`, `OmniPhysicsBaseMaterialAPI`, `OmniPhysicsBodyAPI`, `OmniPhysicsDeformableBodyAPI`, `OmniPhysicsDeformableMaterialAPI`, `OmniPhysicsSurfaceDeformableMaterialAPI`, `OmniPhysicsSurfaceDeformableSimAPI`, `OmniPhysicsVolumeDeformableSimAPI`, `PhysicsArticulationRootAPI`, `PhysicsCollisionAPI`, `PhysicsMaterialAPI`, `PhysicsRigidBodyAPI`, `PhysxAutoDeformableAttachmentAPI`, `PhysxCharacterControllerAPI`, `PhysxDeformableMaterialAPI`, `PhysxDiffuseParticlesAPI`, `PhysxForceAPI`, `PhysxPBDMaterialAPI`, `PhysxParticleAPI`, `PhysxParticleAnisotropyAPI`, `PhysxParticleIsosurfaceAPI`, `PhysxParticleSamplingAPI`, `PhysxParticleSetAPI`, `PhysxParticleSmoothingAPI`, `PhysxSurfaceDeformableMaterialAPI`, `PhysxVehicleAPI`, `PhysxVehicleAckermannSteeringAPI`, `PhysxVehicleAutoGearBoxAPI`, `PhysxVehicleClutchAPI`, `PhysxVehicleContextAPI`, `PhysxVehicleControllerAPI`, `PhysxVehicleDriveBasicAPI`, `PhysxVehicleDriveStandardAPI`, `PhysxVehicleEngineAPI`, `PhysxVehicleGearsAPI`, `PhysxVehicleMultiWheelDifferentialAPI`, `PhysxVehicleSteeringAPI`, `PhysxVehicleSuspensionAPI`, `PhysxVehicleSuspensionComplianceAPI`, `PhysxVehicleTankControllerAPI`, `PhysxVehicleTankDifferentialAPI`, `PhysxVehicleTireAPI`, `PhysxVehicleWheelAPI`, `PhysxVehicleWheelAttachmentAPI`, `PhysxVehicleWheelControllerAPI`
-                    - HAS_APPLIED_SCHEMA_IN_NAMESPACE `PhysxDrivePerformanceEnvelopeAPI`, `PhysxJointAxisAPI`, `PhysxTendonAttachmentAPI`, `PhysxTendonAttachmentLeafAPI`, `PhysxTendonAttachmentRootAPI`, `PhysxTendonAxisAPI`, `PhysxTendonAxisRootAPI`, `PhysxVehicleBrakesAPI`, `PhysxVehicleNonlinearCommandResponseAPI`
+
+                  ```text
+                  HAS_DESCENDANT ((HAS_SCHEMA OmniPhysicsAttachment,
+                  OmniPhysicsElementCollisionFilter, OmniPhysicsTetXformAttachment,
+                  OmniPhysicsTriTriAttachment, OmniPhysicsVtxCrvAttachment,
+                  OmniPhysicsVtxTetAttachment, OmniPhysicsVtxTriAttachment,
+                  OmniPhysicsVtxVtxAttachment, OmniPhysicsVtxXformAttachment,
+                  PhysicsCollisionGroup, PhysicsDistanceJoint, PhysicsFixedJoint, PhysicsJoint,
+                  PhysicsPrismaticJoint, PhysicsRevoluteJoint, PhysicsScene,
+                  PhysicsSphericalJoint, PhysxParticleSystem, PhysxPhysicsGearJoint,
+                  PhysxPhysicsJointInstancer, PhysxPhysicsRackAndPinionJoint,
+                  PhysxVehicleTireFrictionTable, NewtonArticulationRootAPI, NewtonCollisionAPI,
+                  NewtonJointAPI, NewtonMeshCollisionAPI, NewtonMimicAPI, NewtonSceneAPI,
+                  OmniPhysicsBaseMaterialAPI, OmniPhysicsBodyAPI, OmniPhysicsDeformableBodyAPI,
+                  OmniPhysicsDeformableMaterialAPI, OmniPhysicsSurfaceDeformableMaterialAPI,
+                  OmniPhysicsSurfaceDeformableSimAPI, OmniPhysicsVolumeDeformableSimAPI,
+                  PhysicsArticulationRootAPI, PhysicsCollisionAPI, PhysicsMaterialAPI,
+                  PhysicsRigidBodyAPI, PhysxAutoDeformableAttachmentAPI,
+                  PhysxCharacterControllerAPI, PhysxDeformableMaterialAPI,
+                  PhysxDiffuseParticlesAPI, PhysxForceAPI, PhysxPBDMaterialAPI, PhysxParticleAPI,
+                  PhysxParticleAnisotropyAPI, PhysxParticleIsosurfaceAPI,
+                  PhysxParticleSamplingAPI, PhysxParticleSetAPI, PhysxParticleSmoothingAPI,
+                  PhysxSurfaceDeformableMaterialAPI, PhysxVehicleAPI,
+                  PhysxVehicleAckermannSteeringAPI, PhysxVehicleAutoGearBoxAPI,
+                  PhysxVehicleClutchAPI, PhysxVehicleContextAPI, PhysxVehicleControllerAPI,
+                  PhysxVehicleDriveBasicAPI, PhysxVehicleDriveStandardAPI, PhysxVehicleEngineAPI,
+                  PhysxVehicleGearsAPI, PhysxVehicleMultiWheelDifferentialAPI,
+                  PhysxVehicleSteeringAPI, PhysxVehicleSuspensionAPI,
+                  PhysxVehicleSuspensionComplianceAPI, PhysxVehicleTankControllerAPI,
+                  PhysxVehicleTankDifferentialAPI, PhysxVehicleTireAPI, PhysxVehicleWheelAPI,
+                  PhysxVehicleWheelAttachmentAPI, PhysxVehicleWheelControllerAPI OR
+                  HAS_APPLIED_SCHEMA_IN_NAMESPACE PhysxDrivePerformanceEnvelopeAPI,
+                  PhysxJointAxisAPI, PhysxTendonAttachmentAPI, PhysxTendonAttachmentLeafAPI,
+                  PhysxTendonAttachmentRootAPI, PhysxTendonAxisAPI, PhysxTendonAxisRootAPI,
+                  PhysxVehicleBrakesAPI, PhysxVehicleNonlinearCommandResponseAPI))
+                  ```
 
 Properties:
 
@@ -222,7 +288,23 @@ Properties:
 
 Prim metadata: `customData:physics:localSpaceVelocities`.
 
-## 8. Physics instance roots
+## 8. Joint frame targets
+
+Joint body relationship targets, for their transform alone: the parser moves the joint frame from the target's space into the resolved body's through the target's world transform, so a target without a row would read as identity and drop its offset and rotation. No property is read off the target, so a target another selector already selects gains nothing.
+
+Prims:
+
+- AND — *joint_frame_target*
+  - IS_A_TYPE `Xformable`
+  - IS_TARGETED_BY
+    - IS_A_TYPE `PhysicsJoint`
+    - HAS_NAME `physics:body0`, `physics:body1`
+
+Properties:
+
+- NONE
+
+## 9. Physics instance roots
 
 Instance roots whose prototype reaches physics: a proxy below reads its binding off the prototype's rows, where the root is not visible, so the root publishes the material it resolves with the binding's purpose and strength. No property is read off the root.
 

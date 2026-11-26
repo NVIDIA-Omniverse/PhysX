@@ -434,14 +434,75 @@ TEST_F(OvStageOutputTest, RigidBodiesAcrossScenesPreserveSignedScaleAndNestedWor
 
 TEST_F(OvStageOutputTest, CharacterControllersPublishPrimOrientation)
 {
-    ASSERT_TRUE(test_utils::attach_usd_with_ovstage(m_handle, "tests/data/character_controller.usda"));
+    constexpr const char* scene = R"usda(#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+def Xform "World" {
+    def PhysicsScene "PhysicsScene" {
+        vector3f physics:gravityDirection = (0, -1, 0)
+        float physics:gravityMagnitude = 10
+    }
+    def Capsule "Controller" (prepend apiSchemas = ["CharacterControllerAPI", "PhysxCharacterControllerAPI"]) {
+        uniform token axis = "Y"
+        double height = 1
+        double radius = 0.5
+        uniform token physxCharacterController:upAxis = "Y"
+        double3 xformOp:translate = (0, 5, 0)
+        quatf xformOp:orient = (0.70710678, 0, 0, 0.70710678)
+        double3 xformOp:scale = (2, 3, 4)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
+    }
+    def Capsule "Other" (prepend apiSchemas = ["CharacterControllerAPI", "PhysxCharacterControllerAPI"]) {
+        uniform token axis = "Y"
+        double height = 1
+        double radius = 0.5
+        uniform token physxCharacterController:upAxis = "Y"
+        double3 xformOp:translate = (10, 5, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+)usda";
+    ASSERT_TRUE(test_utils::attach_usd_with_ovstage(m_handle, scene, 1, "ovphysx-test-stage", true));
     ovstage_instance_t* stage = attachedStage(m_handle);
     const std::vector<std::string> paths = { "/World/Controller", "/World/Other" };
     const Matrices baseline = readMatrices(stage, paths, 1);
     ASSERT_EQ(baseline.size(), paths.size());
+    // Pin the authored non-identity rotation and nonuniform scale, so a fixture
+    // regression cannot make the comparison below pass with an identity pose.
+    EXPECT_NEAR(baseline.at(paths[0])[1], 2.0, 1e-5);
+    EXPECT_NEAR(baseline.at(paths[0])[4], -3.0, 1e-5);
+    EXPECT_NEAR(baseline.at(paths[0])[10], 4.0, 1e-5);
+    ovphysx_query_selection_t selection{};
+    selection.pattern = { "/World/Controller", sizeof("/World/Controller") - 1 };
+    ovphysx_query_handle_t query = 0;
+    ASSERT_EQ(test_utils::complete_task(m_handle, ovphysx_query_selection(
+                  m_handle, OVPHYSX_QUERY_TARGET_CHARACTER_CONTROLLER, &selection, &query, nullptr)).status,
+              OVPHYSX_API_SUCCESS);
     OvStageOutputCache cache;
     for (ovstage_ordinal_t ordinal = 2; ordinal <= 3; ++ordinal)
     {
+        const ovx_token_or_string_t move = attribute(OVPHYSX_ATTR_CCT_MOVE);
+        ovphysx_write_handle_t write = 0;
+        ASSERT_EQ(test_utils::complete_task(m_handle, ovphysx_write(m_handle, query, &move, 1, &write, nullptr)).status,
+                  OVPHYSX_API_SUCCESS);
+        ovphysx_fetched_write_group_t fetched{};
+        ASSERT_EQ(test_utils::complete_task(m_handle, ovphysx_fetch_write_next(m_handle, write, &fetched)).status,
+                  OVPHYSX_API_SUCCESS);
+        ASSERT_NE(fetched.group, nullptr);
+        ASSERT_EQ(fetched.group->prims.count, 1u);
+        ASSERT_EQ(fetched.group->data.tensor_count, 1u);
+        ASSERT_NE(fetched.group->data.tensors, nullptr);
+        ASSERT_NE(fetched.group->data.tensors[0].data, nullptr);
+        float* displacement = static_cast<float*>(fetched.group->data.tensors[0].data);
+        displacement[0] = 1.0f;
+        displacement[1] = displacement[2] = 0.0f;
+        ASSERT_EQ(test_utils::complete_task(m_handle, ovphysx_commit_group(
+                      m_handle, write, fetched.group, ovstage_cuda_sync_t{})).status, OVPHYSX_API_SUCCESS);
+        ASSERT_EQ(test_utils::complete_task(m_handle, ovphysx_release_write(m_handle, write)).status,
+                  OVPHYSX_API_SUCCESS);
         ASSERT_EQ(ovphysx_step_sync(m_handle, 1.0f / 60.0f).status, OVPHYSX_API_SUCCESS);
         const OvStageOutputResult result =
             writeWorldTransformsToOvstage(m_handle, stage, ordinal, ordinal == 2 ? nullptr : &cache);
@@ -452,8 +513,10 @@ TEST_F(OvStageOutputTest, CharacterControllersPublishPrimOrientation)
         ASSERT_EQ(output.size(), paths.size());
         for (const std::string& path : paths)
             for (size_t component = 0; component < 16; ++component)
-                EXPECT_NEAR(output.at(path)[component], baseline.at(path)[component], 1e-5);
+                EXPECT_NEAR(output.at(path)[component], baseline.at(path)[component] +
+                            (path == paths[0] && component == 12 ? double(ordinal - 1) : 0.0), 1e-5);
     }
+    ASSERT_EQ(test_utils::complete_task(m_handle, ovphysx_release_query(m_handle, query)).status, OVPHYSX_API_SUCCESS);
 }
 
 // OMPE-120176: an edit of the parent after publication moves the child with it, in OVStage and in PhysX.

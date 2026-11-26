@@ -81,3 +81,8 @@ in C and in Python, and populates a stage the two ways its documentation names.
 Physics-only population preserves the GPU scene environment-bit setting, particle-sampling
 mesh geometry without CollisionAPI, cooking-source winding and holes, a material-bound
 spline target's points/topology, and explicit vehicle reference-frame metadata (AC-2).
+
+Physics-only population gives a plain Xform that a joint's `physics:body0` or `physics:body1`
+targets its composed `omni:fabric:worldMatrix`: directly below a rigid body, below another Xform
+of the body (which gets its row too), and outside any body. An Xform below the body that no joint
+targets gets no row (AC-2, NVBug 7155533).

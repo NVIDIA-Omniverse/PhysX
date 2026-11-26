@@ -31,6 +31,13 @@ def test_kinematic_update_rejects_an_empty_pattern(physx_sdk_cpu):
         physx_sdk_cpu.update_articulations_kinematic(pattern="")
 
 
+def test_kinematic_update_rejects_an_empty_prim_paths_list(physx_sdk_cpu):
+    """An empty prim_paths list with no pattern is a caller error, not the whole set."""
+    attach_usd_with_ovstage(physx_sdk_cpu, data_path("two_articulations.usda"))
+    with pytest.raises(ValueError, match="prim_paths is empty and no pattern is given"):
+        physx_sdk_cpu.update_articulations_kinematic(prim_paths=[])
+
+
 def test_kinematic_update_takes_a_held_query(physx_sdk_cpu):
     """A held articulation query is updated in place and stays open, so a graph capturing the update can replay it
     (ADR-0052); it cannot be combined with a selection, and another object type is refused."""

@@ -807,8 +807,11 @@ application authors with is loaded and owned separately by that application.
 
 ## Warmup and Determinism
 
-Deprecated tensor-binding reads require a warmup step that initializes PhysX
-structures (and DirectGPU buffers in GPU mode). That binding path warms up
+Deprecated tensor-binding reads require warmup to finish pending PhysX object
+construction. When every attached scene uses CPU dynamics, warmup does not
+simulate and preserves the initial state. If any scene uses GPU dynamics,
+warmup runs a minimal simulation step on all attached scenes and initializes
+DirectGPU buffers when enabled. That binding path warms up
 automatically on its first tensor operation. Session reads and writes never
 auto-warm; complete the first step before reading DirectGPU device state or
 committing a DirectGPU write. See
@@ -897,6 +900,9 @@ every step. Contact bindings continue to provide contact data with DirectGPU
 enabled. Leave DirectGPU off if you need CPU-scene contact events. Contact
 modification, such as surface velocity or custom contact modification callbacks,
 also requires DirectGPU to be off.
+
+The deprecated raycast, sweep, and overlap APIs also require DirectGPU to be off;
+see [Scene Queries](#scene-queries).
 
 After creating a tensor binding, query Python `binding.native_device` or C
 `ovphysx_get_tensor_binding_native_device()` before allocating its DLPack
@@ -1042,9 +1048,9 @@ def step_remote_scene(scene_url: str) -> None:
 - OmniClient credentials are **process-global** — configure them **before** ovstage
   population of the remote URL.
 - The `step_remote_scene` example populates the physics population description
-  with RENDERING beside it, the choice for arbitrary content. The description
-  alone is enough when the USD is known not to put physics under native
-  scene-graph instances — refer to
+  with RENDERING beside it, for point-instancer prototype geometry and renderers.
+  The description alone supports native scene-graph instances subject to the
+  documented limitations — refer to
   [Populating physics](ovstage_integration.md#populating-physics-the-physics-population-description).
 - OmniClient must be loaded before credentials are configured. Kit-hosted
   Python can import the host-provided `omni.client` module. Standalone callers
@@ -1059,6 +1065,12 @@ Scene queries are a deprecated compatibility surface declared in
 `include/ovphysx/ovphysx_legacy.h`. `ovphysx.h` still includes that header so
 existing `#include <ovphysx/ovphysx.h>` consumers compile. New code should
 include the legacy header explicitly.
+
+**DirectGPU is unsupported.** These queries require CPU simulation or GPU
+dynamics with CPU readback. With DirectGPU (`/physics/suppressReadback=True`),
+GPU-updated body poses are not copied back to the CPU scene-query structures,
+so queries can return hits at stale poses after simulation or pose writes.
+Leave DirectGPU disabled if you need these queries.
 
 ovphysx provides three scene query functions covering raycast, sweep, and overlap:
 
@@ -1652,6 +1664,9 @@ only additional filter for `omni_physx_sdk`, `omni.physx`, and
 import logging
 import ovphysx
 
+# Startup messages are INFO; the default WARNING level hides them.
+ovphysx.set_global_config(ovphysx.GlobalConfigKey.LOG_LEVEL, ovphysx.LogLevel.INFO)
+
 # Route native messages to the "ovphysx" Python logger
 ovphysx.enable_python_logging()
 
@@ -1659,7 +1674,7 @@ ovphysx.enable_python_logging()
 logging.getLogger("ovphysx").addHandler(logging.StreamHandler())
 logging.getLogger("ovphysx").setLevel(logging.DEBUG)
 
-# Instance startup and shutdown emit native messages through the bridge.
+# Instance startup emits native messages through the bridge.
 physx = ovphysx.PhysX()
 physx.destroy()
 ovphysx.disable_python_logging()

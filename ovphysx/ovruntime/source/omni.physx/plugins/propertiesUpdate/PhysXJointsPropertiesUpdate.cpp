@@ -12,7 +12,7 @@
  * @covers AC-5
  *
  * @implements REQ-LOAD-JOINTLIMIT-001
- * @covers AC-5 AC-6 AC-7 AC-8 AC-9
+ * @covers AC-5 AC-6 AC-7 AC-8 AC-9 AC-10
  */
 
 // The gear/rack-joint hinge relationship reads below route through
@@ -1282,6 +1282,34 @@ static bool isLiveArticulationLimitValue(const PxArticulationJointReducedCoordin
     return isfinite(data) || !sphericalCone;
 }
 
+// Whether the limit attribute `name` is one of the joint's own limits. Joint creation reads only
+// the limit attributes of the joint's type: "physics:lowerLimit"/"physics:upperLimit" on a revolute
+// or prismatic joint, the cone angles on a spherical joint, the min and max distance on a distance
+// joint, and "limit:<axis>:physics:low"/"high" on a D6 joint. Every limit attribute registered for
+// a live change dispatches by name alone, so one of another joint type on the prim, such as a D6
+// "limit:rotX:physics:low" on a revolute joint, reaches the joint's handler too. It is ignored, as
+// on creation; it used to land on the joint's own limit (REQ-LOAD-JOINTLIMIT-001 AC-10).
+static bool isOwnLimitAttribute(const InternalJoint& intJoint, const std::string& name)
+{
+    switch (intJoint.mJointType)
+    {
+    case eJointRevolute:
+    case eJointPrismatic:
+        return name == "physics:lowerLimit" || name == "physics:upperLimit";
+    case eJointSpherical:
+        return name == "physics:coneAngle0Limit" || name == "physics:coneAngle1Limit";
+    case eJointDistance:
+        return name == "physics:minDistance" || name == "physics:maxDistance";
+    case eJointD6:
+        // "limit:<axis>:physics:low" or "limit:<axis>:physics:high". The handlers are registered for
+        // exactly these fourteen names and the six typed-joint names above (ChangeRegister.cpp), and
+        // dispatch by the exact token, so the prefix alone tells the two groups apart.
+        return name.compare(0, 6, "limit:") == 0;
+    default:
+        return false;
+    }
+}
+
 // The live bounds of the low/high limit pair that the attribute `name` belongs to: the revolute and
 // prismatic "physics:lowerLimit"/"physics:upperLimit", or a D6 axis "limit:<axis>:physics:low"/
 // "high". Null for a limit without such a pair, like a cone angle or a distance, and for a limit
@@ -1581,6 +1609,11 @@ bool omni::physx::updateLimitHigh(AttachedStage& attachedStage, ObjectId objectI
         InternalJoint* intJoint = (InternalJoint*)objectRecord->mInternalPtr;
         if (joint && intJoint)
         {
+            // A limit attribute of another joint type on the prim is ignored, as on creation.
+            const std::string name = tokenName(attachedStage, property);
+            if (!isOwnLimitAttribute(*intJoint, name))
+                return true;
+
             if (!isLiveArticulationLimitValue(*joint, *intJoint, data))
             {
                 OMNI_LOG_WARN(
@@ -1591,7 +1624,6 @@ bool omni::physx::updateLimitHigh(AttachedStage& attachedStage, ObjectId objectI
             }
 
             // Work out which axis is addressed by the limit change and convert to radians as required.
-            const std::string name = tokenName(attachedStage, property);
             PxArticulationAxis::Enum axis = PxArticulationAxis::eCOUNT;
             float limitToSet = data;
             computeArticulationJointLimitValueAndAxis<true>(*joint, *intJoint, data, name, axis, limitToSet);
@@ -1629,8 +1661,12 @@ bool omni::physx::updateLimitHigh(AttachedStage& attachedStage, ObjectId objectI
         InternalJoint* intJoint = (InternalJoint*)objectRecord->mInternalPtr;
         if (joint)
         {
-            // Revolute, prismatic and D6 axis limits are set from both bounds of the pair.
+            // A limit attribute of another joint type on the prim is ignored, as on creation.
             const std::string nameString = tokenName(attachedStage, property);
+            if (!isOwnLimitAttribute(*intJoint, nameString))
+                return true;
+
+            // Revolute, prismatic and D6 axis limits are set from both bounds of the pair.
             const float otherData = recordLiveLimitBound<true>(*intJoint, nameString, data);
             if (updateJointLimitBounds(attachedStage, *objectRecord, nameString, otherData, data))
                 return true;
@@ -1704,6 +1740,11 @@ bool omni::physx::updateLimitLow(AttachedStage& attachedStage, ObjectId objectId
         InternalJoint* intJoint = (InternalJoint*)objectRecord->mInternalPtr;
         if (joint && intJoint)
         {
+            // A limit attribute of another joint type on the prim is ignored, as on creation.
+            const std::string name = tokenName(attachedStage, property);
+            if (!isOwnLimitAttribute(*intJoint, name))
+                return true;
+
             if (!isLiveArticulationLimitValue(*joint, *intJoint, data))
             {
                 OMNI_LOG_WARN(
@@ -1714,7 +1755,6 @@ bool omni::physx::updateLimitLow(AttachedStage& attachedStage, ObjectId objectId
             }
 
             // Work out which axis is addressed by the limit change and convert to radians as required.
-            const std::string name = tokenName(attachedStage, property);
             PxArticulationAxis::Enum axis;
             float limitToSet = data;
             computeArticulationJointLimitValueAndAxis<false>(*joint, *intJoint, data, name, axis, limitToSet);
@@ -1752,8 +1792,12 @@ bool omni::physx::updateLimitLow(AttachedStage& attachedStage, ObjectId objectId
         InternalJoint* intJoint = (InternalJoint*)objectRecord->mInternalPtr;
         if (joint)
         {
-            // Revolute, prismatic and D6 axis limits are set from both bounds of the pair.
+            // A limit attribute of another joint type on the prim is ignored, as on creation.
             const std::string nameString = tokenName(attachedStage, property);
+            if (!isOwnLimitAttribute(*intJoint, nameString))
+                return true;
+
+            // Revolute, prismatic and D6 axis limits are set from both bounds of the pair.
             const float otherData = recordLiveLimitBound<false>(*intJoint, nameString, data);
             if (updateJointLimitBounds(attachedStage, *objectRecord, nameString, data, otherData))
                 return true;

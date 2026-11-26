@@ -160,9 +160,9 @@ storage until collection.
   runs the update with `prim_paths=` and `pattern=` selections on DirectGPU and checks that
   only the selected articulations' links move (REQ AC-8).
   [cpu_tests/test_articulation_kinematic_selection.py](../../../tests/python_tests/cpu_tests/test_articulation_kinematic_selection.py)
-  checks that a selection with `scope=ACTIVE`, or an empty pattern, raises `ValueError`, and that a held
-  `query=` is updated in place and stays open, while combining it with a selection or passing a query of
-  another type raises `ValueError` (REQ AC-8).
+  checks that a selection with `scope=ACTIVE`, an empty pattern, or an empty `prim_paths` list with no
+  pattern raises `ValueError`, and that a held `query=` is updated in place and stays open, while
+  combining it with a selection or passing a query of another type raises `ValueError` (REQ AC-8).
 
 - [cpu_tests/test_task_completion.py](../../../tests/python_tests/cpu_tests/test_task_completion.py)::`test_waiting_session_calls_collect_only_their_own_tasks`
   checks that the explicit waiting adapters and the articulation call collect their own

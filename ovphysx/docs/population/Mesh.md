@@ -14,7 +14,7 @@ Polygonal mesh geometry. With PhysicsCollisionAPI applied it becomes a cooked [P
 
 ## What USD population writes
 
-Geometry attributes of a Gprim are published only from the curated list (size, radius, height, axis, points, faceVertexIndices, faceVertexCounts, holeIndices, orientation, doubleSided) and only when the prim carries a shape-consuming API such as PhysicsCollisionAPI. For a [Mesh](glossary.md#mesh) that is points, faceVertexIndices, faceVertexCounts, holeIndices, orientation and doubleSided. extent, normals, primvars and subdivision attributes are never published. A Mesh without a shape API gets a row only as an ancestor or relationship target, with no geometry.
+Geometry attributes of a Gprim are published only from the curated list (size, radius, height, axis, points, faceVertexIndices, faceVertexCounts, holeIndices, orientation, doubleSided) on shape-consuming APIs such as PhysicsCollisionAPI, direct Gprim children of non-Gprim colliders, and Boundable targets of physics relationships. For a [Mesh](glossary.md#mesh) that includes points, faceVertexIndices, faceVertexCounts, holeIndices and orientation; doubleSided is selected for shapes and collider children, not relationship targets alone. extent, normals, display primvars and subdivision attributes are not selected; primvars:omni:scenePartition is selected on physics prims. A Mesh included only as an ancestor has no geometry selected.
 
 ## Columns
 

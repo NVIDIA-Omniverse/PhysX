@@ -347,17 +347,21 @@ renderer shares the Stage and the scene uses no point-instancer prototypes.
 Point-instancer prototype geometry requires RENDERING; without that geometry
 the prototypes get no physics actors.
 
-World transforms need nothing extra. Without `RENDERING`, population creates
-`omni:fabric:worldMatrix` holding each prim's local matrix, and ovphysx trusts
-that column when present. Sealing resolves it: an `advance_write_floor()` that
-covers the column runs OVStage's default hierarchy computation, so the sealed
-ordinal holds composed world matrices. A body under a transformed parent
+Non-instanced transform hierarchies need nothing extra. Without `RENDERING`,
+population initially seeds `omni:fabric:worldMatrix` with each prim's local
+matrix. Sealing the population ordinal across the Stage with
+`advance_write_floor()` propagates the pending hierarchy, so subsequent queries
+and reads expose resolved world matrices. A body under a transformed parent
 attaches at its world pose, and output publication updates the column as with
 `RENDERING`; the vehicle-wheel scale `ovphysx.utils.step_and_write_to_ovstage()`
-derives from this column is composed the same way. Early OVStage 0.3 builds left
-these values unresolved, so the ovphysx 0.7 guide had physics-only producers
-delete the column before sealing. Remove that deletion: the sealed column
-already holds composed world matrices, and vehicle-wheel output needs them.
+derives from this column is composed the same way. No explicit
+`compute_hierarchy()` call and no deletion of the column is needed.
+
+ovphysx trusts a present `omni:fabric:worldMatrix`. A producer that writes the
+column itself must write the composed world matrix, or omit the column so
+ovphysx composes `omni:xform` up the parent chain, stopping at
+`omni:resetXformStack`. Keep the resolved column for world-transform output
+publication.
 
 ### The descriptions are chosen at population time
 
@@ -438,7 +442,7 @@ its own output.
 
 A typical per-frame schedule, with the scene parsed at ordinal 1:
 
-```
+```text
 ordinal:   1        2        3        4        5        6      later
            |        |        |        |        |        |
          parse    CTRL     OUT      CTRL     OUT      CTRL
@@ -479,7 +483,7 @@ only meaningful while an ovstage Stage is attached. Query, read, fetch, and
 release return task receipts. Their handles are available on acceptance; wait
 before using other outputs.
 
-```
+```text
 ovphysx_query(handle, type, scope, &query, &query_result) -> wait successfully
      query_result (optional, NULL skips it): creation-time type vocabulary / total-prim discovery
   -> ovphysx_read(handle, query, attrs, n, cuda_sync, &read, &read_result) -> wait successfully
@@ -769,8 +773,8 @@ change the published scale. Neither does a runtime scale edit that physics does
 not apply: character controllers, DirectGPU rigid bodies, articulation links
 and kinematic bodies driven by time-sampled transforms keep their creation
 scale, so each publication overwrites the matrix a hierarchy recomputation
-derived from the edit. A character controller's matrix is published in its
-capsule actor's frame, not the controller prim's
+derived from the edit. With an unchanged up axis, a character controller's matrix is published in
+the controller prim's creation local-to-world orientation, with its decomposed creation scale
 ([Known limitations](read_write/limitations.md)). Seal each published output
 before the next call. A different stage is rejected before the utility accesses
 that stage or binds the cache.
@@ -778,8 +782,8 @@ that stage or binds the cache.
 The utility combines that scale with physics position and orientation using
 ovphysx's [signed-scale convention](read_write/data_model.md#signed-scale-and-body-orientation)
 and writes a row-vector float64 MATRIX. It
-does not preserve shear. Character-controller orientation includes the capsule-axis
-correction, so its matrix is in the controller prim's frame. On a DirectGPU scene the pose and scale columns are
+does not preserve shear. With an unchanged up axis, character-controller orientation is the prim's
+creation local-to-world rotation, with the capsule-axis correction folded in. On a DirectGPU scene the pose and scale columns are
 device-resident, and matrices are composed and published without a host copy.
 The utility then computes the hierarchy at `outputOrdinal` with the CPU model,
 whatever the runtime default. The CPU model folds a direct world matrix into

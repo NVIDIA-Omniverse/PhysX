@@ -244,3 +244,76 @@ def Xform "Body" (
         assert _read(stage, paths, '/Body/Curve', 'curveVertexCounts') == [[2]]
         assert _read(stage, paths, '/Body/Curve', 'points') == [[[0, 0, 0], [1, 0, 0]]]
         assert _read(stage, paths, '/Body', 'usd-metadata:customData:physxVehicle:referenceFrameIsCenterOfMass') == [False]
+
+
+def test_physics_only_population_publishes_joint_frame_target_transforms():
+    """NVBug 7155533: a joint's body relationship may target a plain Xform, whose space the joint frame is
+    authored in. The Xform, and any Xform between it and the body, needs its transform on the Stage."""
+    import ovstage
+    from test_utils import register_physx_schemas_with_ovstage
+
+    register_physx_schemas_with_ovstage()
+    usda = '''#usda 1.0
+def PhysicsScene "Scene" {}
+def Xform "Anchor"
+{
+    double3 xformOp:translate = (4, 5, 6)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Xform "Base" (prepend apiSchemas = ["PhysicsRigidBodyAPI"])
+{
+    double3 xformOp:translate = (1, 2, 3)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    def Xform "Frame"
+    {
+        double3 xformOp:translate = (0, 0.5, 0.25)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Frames"
+    {
+        double3 xformOp:translate = (0, 0.5, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        def Xform "Frame"
+        {
+            double3 xformOp:translate = (0, 0, 0.25)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+    def Xform "Untargeted"
+    {
+        double3 xformOp:translate = (0, 0, 1)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+def Xform "Link" (prepend apiSchemas = ["PhysicsRigidBodyAPI"]) {}
+def PhysicsRevoluteJoint "Direct"
+{
+    rel physics:body0 = </Base/Frame>
+    rel physics:body1 = </Link>
+}
+def PhysicsRevoluteJoint "Nested"
+{
+    rel physics:body0 = </Link>
+    rel physics:body1 = </Base/Frames/Frame>
+}
+def PhysicsFixedJoint "ToWorld"
+{
+    rel physics:body0 = </Anchor>
+    rel physics:body1 = </Link>
+}
+'''
+
+    def world_translation(stage, paths, prim):
+        return [np.asarray(m, dtype=float).reshape(-1)[12:15].tolist()
+                for m in _read(stage, paths, prim, 'omni:fabric:worldMatrix')]
+
+    with ovstage.Stage('population.joint-frame-targets') as stage, ovstage.PathDictionary(stage) as paths:
+        ovstage.population.open_usd_from_string_with_desc(
+            stage, usda, 1, ovstage.population.DEFAULT_TIME, pop.physics_population_descs())
+        stage.advance_write_floor(ordinal=1).wait()
+        assert world_translation(stage, paths, '/Base/Frame') == [[1.0, 2.5, 3.25]]
+        assert world_translation(stage, paths, '/Base/Frames') == [[1.0, 2.5, 3.0]]
+        assert world_translation(stage, paths, '/Base/Frames/Frame') == [[1.0, 2.5, 3.25]]
+        assert world_translation(stage, paths, '/Anchor') == [[4.0, 5.0, 6.0]]
+        # Physics alone stays physics alone: an Xform no joint targets gets no row.
+        assert world_translation(stage, paths, '/Base/Untargeted') == []

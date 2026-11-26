@@ -13,6 +13,10 @@ import pytest
 from ovphysx import ConfigKey, GlobalConfigKey, PhysX, get_global_config, set_global_config
 
 
+def _snapshot_global_config():
+    return {member: get_global_config(member) for member in GlobalConfigKey}
+
+
 def test_scoped_config_global_and_instance_paths(monkeypatch):
     monkeypatch.setenv("OVPHYSX_DISABLE_GPU", "1")
     monkeypatch.setenv("OVPHYSX_PROFILER", "none")
@@ -39,6 +43,16 @@ def test_scoped_config_global_and_instance_paths(monkeypatch):
     set_global_config(GlobalConfigKey.OVSTAGE_READ_POOL_MAX_MB, 0)
     assert get_global_config(GlobalConfigKey.OVSTAGE_READ_POOL_MAX_MB) == 0
 
+    before_invalid_keys = _snapshot_global_config()
+    for key in (4294967299, -4294967293, 2147483647, -1):
+        with pytest.raises(ValueError, match="not a valid GlobalConfigKey"):
+            set_global_config(key, 6)
+    assert _snapshot_global_config() == before_invalid_keys
+    set_global_config(GlobalConfigKey.NUM_THREADS, 4)
+    assert get_global_config(GlobalConfigKey.NUM_THREADS) == 4
+    set_global_config(GlobalConfigKey.NUM_THREADS, 2)
+    assert get_global_config(GlobalConfigKey.NUM_THREADS) == 2
+
     physx1 = PhysX()
     try:
         with pytest.raises(RuntimeError):
@@ -48,6 +62,14 @@ def test_scoped_config_global_and_instance_paths(monkeypatch):
         assert get_global_config(GlobalConfigKey.OVD_RECORDING_CAPABLE) is True
 
         assert physx1.get_config(ConfigKey.ACTIVE_CUDA_GPUS) is None
+        physx1.set_config(ConfigKey.ACTIVE_CUDA_GPUS, "0")
+        assert physx1.get_config(ConfigKey.ACTIVE_CUDA_GPUS) == "0"
+        for key in (4295032832, -4294901760):
+            with pytest.raises(ValueError, match="not a valid ConfigKey"):
+                physx1.set_config(key, "9")
+        assert physx1.get_config(ConfigKey.ACTIVE_CUDA_GPUS) == "0"
+        physx1.set_config(ConfigKey.ACTIVE_CUDA_GPUS, "1")
+        assert physx1.get_config(ConfigKey.ACTIVE_CUDA_GPUS) == "1"
         physx1.set_config(ConfigKey.ACTIVE_CUDA_GPUS, "0")
         assert physx1.get_config(ConfigKey.ACTIVE_CUDA_GPUS) == "0"
 

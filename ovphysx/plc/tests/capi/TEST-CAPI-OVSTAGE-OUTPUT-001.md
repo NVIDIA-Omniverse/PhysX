@@ -28,7 +28,7 @@ cache and output ordinals.
   publication of a reflected and a nested-scaled body and of scaled
   articulation links, and also exercises CPU poses over a GPU-authored stage
   matrix.
-- A CPU scene with two stationary character controllers.
+- A CPU scene with two character controllers, one rotated and nonuniformly scaled.
 - For OMPE-120176, a kinematic body under a parent Xform, under a translated,
   rotated and scaled ancestor, in a zero-gravity CPU scene.
 
@@ -51,8 +51,8 @@ cache and output ordinals.
   storage and calls the helper under null and foreign caller contexts.
   Repeated CPU publication uses a populated cache while overwriting
   GPU-backed destination matrices.
-- The controller scene is published at two increasing output ordinals, first
-  without a cache and then with one.
+- One controller moves before each of two publications at increasing output
+  ordinals, first without a cache and then with one.
 - After publishing and sealing the kinematic body's pose, the application
   writes a translation to the parent's `omni:xform` at the next ordinal, seals
   it, drains it into physics and steps.
@@ -72,8 +72,9 @@ cache and output ordinals.
 - Stage world-matrix scale edits never reach the output, and a body whose
   stage world matrix was deleted is published with its stored scale
   (REQ AC-2).
-- Each stationary controller keeps all 16 components of its initial world
-  matrix after both publications (REQ AC-2).
+- The moved controller's published translation tracks each move while its
+  rotation and scale remain at their initial values. The stationary controller
+  keeps its initial world matrix after both publications (REQ AC-2).
 - Publication leaves the write floor unchanged and does not advance the
   simulation; an output ordinal at or below the sealed write floor fails
   explicitly with zero completed matrices (REQ AC-3).
@@ -103,14 +104,15 @@ cache and output ordinals.
 
 - `ovphysx/tests/c_unittests/test_ovstage_output.cpp`:
   `OvStageOutputTest.*` (including
-  `OvStageOutputTest.CharacterControllersPublishPrimOrientation`),
+  `OvStageOutputTest.CharacterControllersPublishPrimOrientation`, including a rotated,
+  nonuniformly scaled controller in cached and uncached publication),
   `OvStageOutputGpuTest.DirectGpuCachedAndUncachedMatricesUseDeviceScaleAndCallerContext`,
   `OvStageOutputGpuTest.DirectGpuArticulationLinksMatchPoseAndStoredScale`,
   `OvStageOutputGpuTest.DirectGpuPublicationRestoresForeignCallerContext`, and
   `OvStageOutputGpuTest.CpuPublicationOverGpuAuthoredMatricesKeepsStoredScaleAndCallerContext`.
 - `ovphysx/tests/c_samples/ovstage_output_cpp/main.cpp`:
   `publishFrames` and installed-SDK executable `ovstage_output_cpp`.
-- Fixtures: `ovphysx/tests/data/character_controller.usda`, `ovphysx/tests/data/ovstage_output_bodies.usda`,
+- Fixtures: the inline character-controller scene, `ovphysx/tests/data/ovstage_output_bodies.usda`,
   `ovstage_output_bodies_gpu.usda`, `ovstage_output_instancer.usda`,
   `ovstage_output_empty.usda`, `ovstage_output_parent_edit.usda`,
   `two_articulations_scaled.usda`, and existing

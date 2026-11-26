@@ -14,6 +14,7 @@ struct PreparedCct
     bool prepared = false;
     ObjectKey key, owner;
     carb::Float3 pos{}, scale{};
+    carb::Float4 rotation{ 0.0f, 0.0f, 0.0f, 1.0f };
     float radius = 0.0f, halfHeight = 0.0f;
     PreparedAttribute<float> slopeLimit;
 };

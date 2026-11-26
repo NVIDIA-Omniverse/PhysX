@@ -83,8 +83,8 @@ upstream header-format changes must come through the Packman update.
 
 The following notices describe pre-built products and dependencies:
 
-- [licenses/LICENSE-binary.txt](licenses/LICENSE-binary.txt): NVIDIA Omniverse
-  terms for ovphysx SDK packages and Python wheels.
+- NVIDIA Omniverse terms for ovphysx native binaries and SDK distributions. [Binary license](licenses/LICENSE-binary.txt)
+- NVIDIA Omniverse terms for ovphysx Python wheel distributions. [Wheel license](python/LICENSE.txt)
 - [tools/internal-licenses/Omniverse-Extensions-LICENSE.txt](tools/internal-licenses/Omniverse-Extensions-LICENSE.txt):
   NVIDIA Omniverse terms for the Omniverse Extensions dependency.
 

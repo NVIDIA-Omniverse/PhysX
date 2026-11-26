@@ -9,13 +9,32 @@ Current boundaries of the session read/write API and unsupported combinations. S
   removes or re-inserts objects, moves them between scenes, or attaches or detaches shapes. ovphysx
   cannot detect such a change. After one, ovphysx reads and writes are not guaranteed to work until the
   stage is re-attached: a call may fail, read or write the wrong object without any error, or crash.
-  Structural changes through ovstage and `update_from_ovstage`, clone, or a re-attach of the stage keep
-  reads and writes working. See
+  Supported structural changes through ovstage and `update_from_ovstage`, clone, or a re-attach of
+  the stage keep reads and writes working. See
   [Structural changes through a pointer](../developer_guide.md#structural-changes-through-a-pointer).
+- **Removing individual articulation links at runtime is unsupported.** This includes deleting the
+  base link while `PhysicsArticulationRootAPI` remains on a parent prim. PhysX does not support
+  removing a link while its articulation is in a scene; `update_from_ovstage` does not rebuild the
+  remaining articulation. Link counts, link paths, and tendon rows can remain stale or fail to read.
+  To change the link structure, detach the stage and wait for completion, author a valid replacement
+  articulation, then reattach the stage. Tendon cleanup after releasing an entire articulation does not
+  make individual-link deletion supported.
 - **Removing an attribute while keeping its prim is not recommended.** After an attribute is removed
   from a prim that stays (with `ovstage_delete_attributes`, or by a USD edit that population applies),
   the PhysX value is undefined: depending on the attribute, it keeps its last value or returns to a
   default. Write the value you want instead.
+- **An update that runs several seals behind can miss a removed attribute.** OVStage keeps the
+  record of a deletion for a few seals only (OVStage 0.4: the newest four sealed ordinals). It can
+  also drop the records of every earlier ordinal when a seal introduces an attribute that no prim on
+  the stage carried before. An `update_from_ovstage()` range that starts earlier than that still
+  applies value writes, added prims and deleted prims. It does not apply an attribute removed from
+  a prim that stays: the update completes successfully, and physics keeps the prim's previous
+  transform input, authored prim type or applied schemas. Update after each seal, write the value
+  you want instead of removing the attribute, or reattach the stage after such a removal.
+- **An update range that starts that far behind must end at the newest sealed ordinal.** While a
+  later ordinal is sealed for prim types or applied schemas, which every `OVSTAGE_SCOPE_ALL` seal
+  does, such a range fails and applies nothing. Submit it again with the newest sealed ordinal as
+  its end.
 - **A point-instancer write does not survive an articulation entering its scene.** Articulations added
   through `update_from_ovstage` or created at attach enter their scene at the next step. An instancer write
   opened before that step is refused at commit with nothing written; reopen it after the step.
@@ -34,6 +53,12 @@ Current boundaries of the session read/write API and unsupported combinations. S
   select the requested refresh; DirectGPU uses the SDK's all-component refresh. It does not
   perform collision or contact processing, and it never warms the scene up: on a DirectGPU scene
   that has not stepped yet it is refused.
+- **Articulation joint frames cannot be edited live.** Once an articulation joint is created,
+  edits to `physics:localPos0`, `physics:localPos1`, `physics:localRot0` and `physics:localRot1`
+  are not applied, including through `update_from_ovstage()`. The stage can hold the edited values
+  while physics keeps the creation-time frames.
+  Author these frames before attaching the stage, or detach and reattach the edited stage to
+  recreate the articulation. This restriction does not apply to standalone (non-articulation) joints.
 - **Unsupported device combinations.** Vehicle controls and telemetry are host-resident and
   unavailable on DirectGPU; deformables and particles require a
   CUDA context (they emit nothing on a sim without one). Contact events and separate child-collider
@@ -41,6 +66,10 @@ Current boundaries of the session read/write API and unsupported combinations. S
   omits events (its raw contacts carry the points) and separate child-collider rows: a selection naming
   only such a collider discovers no rows. A standalone static collider remains a DirectGPU sensor row
   but reads zero force.
+- **Legacy scene queries are unsupported on DirectGPU.** `raycast`, `sweep`, and `overlap`
+  use CPU scene-query structures that do not receive GPU-updated body poses. They can return
+  stale hits after simulation or session pose writes. Use CPU simulation or GPU dynamics with
+  CPU readback instead. See [Scene Queries](../developer_guide.md#scene-queries).
 - **Contact limits.** A contact query takes at most 21845 filters per sensor (the force matrix's
   lanes). On a DirectGPU scene the per-contact order within a sensor (or filter column) is unspecified,
   and a sensor or filter that is a point-instancer prototype stands for its first instance only, as in
@@ -57,10 +86,18 @@ Current boundaries of the session read/write API and unsupported combinations. S
   After physics objects are created, released, or transferred between scenes, evaluation waits for a simulation step, as PhysX uploads
   shape data to the GPU only when it simulates; any such change asks for the step, not only a change to an
   SDF shape.
-- **Character-controller orientation retains native controller limitations.** A runtime
-  `physxCharacterController:upAxis` edit does not refresh the creation-time capsule-axis
-  correction, so later pose output can disagree with the new up direction. Authored rotations
-  on controller prims are not retained by native controller simulation or its pose output.
+- **Character-controller orientation.** With an unchanged up axis, the reported pose is the controller prim's
+  local-to-world rotation at creation, parent and the prim's own orient together. The
+  `physxCharacterController:upAxis` world token sets the controller up direction, and a prim
+  rotation does not tilt it. A runtime
+  `upAxis` edit does not refresh the creation-time capsule-axis correction, so later pose
+  output can disagree with the creation rotation after the actor changes orientation. PhysX does
+  not rotate the proxy actor immediately on an up-axis edit; a later move that changes its
+  position sets its target to the new direction. A later edit of the prim or parent rotation
+  is not applied; the transform update still sets position only, and write-back keeps
+  publishing the creation rotation while the up axis is unchanged. Center-of-mass position,
+  center-of-mass orientation, inertia, and inverse inertia are expressed in that reported frame. For a sheared world transform, rotation uses the
+  USD `GfTransform` decomposition; shear itself is not represented in the pose.
 - **Kinematic-target writes require CPU or GPU scenes with CPU readback.** Driving a rigid body
   through `kinematicTargetPosition` / `kinematicTargetOrientation` is refused on a DirectGPU scene
   (the CPU-integrated target is never uploaded to the device). Direct `position` / `orientation`
@@ -109,16 +146,17 @@ Current boundaries of the session read/write API and unsupported combinations. S
   compose each body's world matrix with that stored scale, so on every publication they overwrite an
   `omni:fabric:worldMatrix` that a hierarchy recomputation derived from the edit, and the edit appears
   to snap back. Their hierarchy computation at the output ordinal also folds that matrix into the
-  local transform, so the edit is overwritten there too. To change such a body's scale, recreate it: remove and re-add the prim, or reattach
-  the stage.
-- **The OVStage output helpers publish a character controller in its capsule actor's frame.** A
-  controller's `RIGID_BODY` `orientation` is its kinematic capsule actor's
-  ([Character controllers](readable.md#character-controllers)), which PhysX rotates so the capsule
-  axis follows the controller's up axis, while its `worldScale` keeps the controller prim's authored
-  axes. The helpers compose the two, so the `omni:fabric:worldMatrix` they publish for a controller
-  prim carries that up-axis rotation (none only for an X up axis), and a nonuniform scale lands on
-  the wrong axes. Their hierarchy computation folds that matrix into the controller prim's local
-  transform as well. Do not rely on the helpers' matrix for controller prims.
+  local transform, so the edit is overwritten there too. To change such a body's scale, reattach
+  the stage. For bodies outside articulations, removing and re-adding the prim is also an option.
+- **The OVStage output helpers publish a character controller's creation orientation when its up axis is unchanged.** A
+  controller's `RIGID_BODY` `orientation` is then the prim's creation local-to-world rotation
+  ([Character controllers](readable.md#character-controllers)), while `worldScale` is the
+  decomposed creation scale. The helpers compose the two and their hierarchy computation
+  folds that matrix into the controller prim's local transform as well. The matrix combines the
+  current position with the prim's creation orientation and scale while the up axis is unchanged. Under shear, OVStage's
+  scale decomposition can differ from USD's, and a rotation and diagonal scale cannot reproduce
+  the original sheared matrix. The simulated capsule follows the up-axis token even when the
+  prim is rotated. Later scale and rotation edits are not reflected in this output.
 
 ## See also
 

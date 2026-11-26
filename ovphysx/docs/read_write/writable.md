@@ -425,8 +425,10 @@ raw-wheel vehicle's attachments explicitly when a scene also contains managed ve
 refused on a DirectGPU scene (`eENABLE_DIRECT_GPU_API`), because
 `PxController::move` updates the proxy through `setKinematicTarget` and that CPU
 target is not uploaded. Pose is the controller prim's `RIGID_BODY` position and
-orientation: the backing actor's global position and the controller prim's world
-orientation, with the capsule-axis correction applied as in native prim write-back.
+orientation: the backing actor's global position and, while the up axis is unchanged,
+the prim's creation local-to-world rotation. The same correction is used by native
+prim write-back; later transform edits do not update that rotation. See
+[controller limitations](limitations.md).
 
 | Attribute | Meaning | dtype × lanes | Frame / values |
 |---|---|---|---|

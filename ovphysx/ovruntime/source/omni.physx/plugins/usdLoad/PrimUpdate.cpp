@@ -132,10 +132,14 @@ bool isMovableBody(const AttachedStage& attachedStage, omni::physics::parse::Obj
         auto it = entries->begin();
         while (it != entries->end())
         {
+            // eCct, not eCapsuleCct: the object map stores the masked category. A transform
+            // edit moves the controller (REQ-READ-CCT-001 AC-3) and leaves its orientation
+            // at the creation fixup.
             if (it->first == eBody || it->first == ePhysxForce || it->first == eArticulationLink ||
                 it->first == eParticleSet ||
                 it->first == eXformActor ||
-                it->first == eVolumeDeformableBody || it->first == eSurfaceDeformableBody)
+                it->first == eVolumeDeformableBody || it->first == eSurfaceDeformableBody ||
+                it->first == eCct)
             {
                 return true;
             }

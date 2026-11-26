@@ -368,11 +368,11 @@ GpuSimulationDataPtr SimulationBackend::ensureGpuSimDataLocked(AttachHandle atta
     return data;
 }
 
-bool SimulationBackend::sceneCacheEntryValid(const SceneCacheEntry& entry, ::physx::PxScene* scene)
+bool SimulationBackend::sceneCacheEntryValid(const SceneCacheEntry& entry, ::physx::PxScene* scene, bool gpuPipeline)
 {
     if (entry.scene != scene)
         return false;
-    if (entry.gpuPipeline != scene->getFlags().isSet(PxSceneFlag::eENABLE_DIRECT_GPU_API))
+    if (entry.gpuPipeline != gpuPipeline)
         return false;
     if (entry.ctxMgr != scene->getCudaContextManager())
         return false;
@@ -476,7 +476,7 @@ void SimulationBackend::invalidateSceneCache(::physx::PxScene* scene)
 
 
 SimulationBackend::SceneCacheEntry* SimulationBackend::ensureSceneCacheEntryLocked(
-    ::physx::PxScene* scene, std::vector<ISimulationView*>& pendingRelease)
+    ::physx::PxScene* scene, std::vector<ISimulationView*>& pendingRelease, bool useGpuPipeline)
 {
     // Guarded here rather than at each caller: everything below dereferences `scene`.
     if (!scene)
@@ -493,10 +493,8 @@ SimulationBackend::SceneCacheEntry* SimulationBackend::ensureSceneCacheEntryLock
         mDeferredViewReleases.clear();
     }
 
-    const bool useGpuPipeline = scene->getFlags().isSet(PxSceneFlag::eENABLE_DIRECT_GPU_API);
-
     SceneCacheEntry& entry = mSceneCache[key];
-    if (!sceneCacheEntryValid(entry, scene))
+    if (!sceneCacheEntryValid(entry, scene, useGpuPipeline))
     {
         // Stale or first use: drop whatever was held and rebuild. Dropping the shared_ptr does not
         // free the data out from under a view that still holds it -- the last reference wins. The
@@ -568,7 +566,7 @@ ISimulationView* SimulationBackend::createSimulationViewForScene(::physx::PxScen
     {
         std::lock_guard<std::mutex> lock(mStageDataMutex);
 
-        SceneCacheEntry* entryPtr = ensureSceneCacheEntryLocked(scene, pendingRelease);
+        SceneCacheEntry* entryPtr = ensureSceneCacheEntryLocked(scene, pendingRelease, useGpuPipeline);
         if (!entryPtr)
             return nullptr; // anything detached is still released below
         SceneCacheEntry& entry = *entryPtr;
@@ -603,7 +601,7 @@ CpuSimulationView* SimulationBackend::acquireCpuSceneView(PxScene* scene, uint64
     CpuSimulationView* result = [&]() -> CpuSimulationView*
     {
         std::lock_guard<std::mutex> lock(mStageDataMutex);
-        SceneCacheEntry* entryPtr = ensureSceneCacheEntryLocked(scene, pendingRelease);
+        SceneCacheEntry* entryPtr = ensureSceneCacheEntryLocked(scene, pendingRelease, false);
         if (!entryPtr)
             return nullptr;
         SceneCacheEntry& entry = *entryPtr;
@@ -640,7 +638,7 @@ GpuSimulationView* SimulationBackend::acquireSceneView(PxScene* scene, uint64_t*
         std::lock_guard<std::mutex> lock(mStageDataMutex);
         // Straight to the validated entry: constructing a throwaway view here would cost a
         // subscribeObjectChangeNotifications / unsubscribe round-trip on every read.
-        SceneCacheEntry* entryPtr = ensureSceneCacheEntryLocked(scene, pendingRelease);
+        SceneCacheEntry* entryPtr = ensureSceneCacheEntryLocked(scene, pendingRelease, true);
         if (!entryPtr)
             return nullptr;
         SceneCacheEntry& entry = *entryPtr;
@@ -674,7 +672,7 @@ GpuSimulationView* SimulationBackend::currentSceneView(PxScene* scene, uint64_t*
     std::lock_guard<std::mutex> lock(mStageDataMutex);
     const std::unordered_map<SceneKey, SceneCacheEntry, SceneKeyHash>::const_iterator it =
         mSceneCache.find(SceneKey{ attachOwning(scene), scene });
-    if (it == mSceneCache.end() || !it->second.supersetView || !sceneCacheEntryValid(it->second, scene))
+    if (it == mSceneCache.end() || !it->second.supersetView || !sceneCacheEntryValid(it->second, scene, true))
         return nullptr;
     if (outGeneration)
         *outGeneration = it->second.generation;

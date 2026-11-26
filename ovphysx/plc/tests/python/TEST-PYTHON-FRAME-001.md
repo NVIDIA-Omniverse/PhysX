@@ -36,8 +36,9 @@ control-input and physics-output loop.
   position zero and an absent slot marked by an all-zero orientation. The
   authored third row is therefore a trailing baseline row.
 - Both CPU and CUDA Warp arrays when CUDA is available.
-- A real CPU simulation with a stationary character controller for each capsule
-  axis X/Y/Z, at unit and nonuniform `(2, 3, 4)` scale, with zero gravity.
+- A real CPU simulation with a moving character controller for each capsule
+  axis X/Y/Z, at unit and nonuniform `(2, 3, 4)` scale, with and without an
+  authored rotation, and with zero gravity.
 - For the default set, a recording fake whose read returns either one
   `DEFORMABLE_SKIN_MESH` `points` group or no group at all. With CUDA, a real
   GPU session attached to `tests/data/volume_deformable_skinned.usda`, a volume
@@ -79,8 +80,9 @@ control-input and physics-output loop.
   `omni:resetXformStack`, and the previously authored reset values remain
   unchanged. The published matrices read back unchanged after the hierarchy
   computation that precedes the seal (REQ AC-7).
-- Each stationary controller keeps its initial world matrix, including its
-  orientation and nonuniform scale, after both publications (REQ AC-3).
+- Each controller's published matrix tracks its movement while retaining its
+  initial orientation and nonuniform scale after both cached and uncached
+  publications (REQ AC-3).
 - The matrix translation matches PhysX. Wheel scale matches ovphysx's matrix
   decomposition; mirrored scale reconstructs the original handedness, and
   shear is dropped in the same way as ovphysx (REQ AC-3).

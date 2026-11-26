@@ -97,6 +97,7 @@ public:
           mMaterialId(usdparser::kInvalidObjectId),
           mInstanceIndex(kInvalidUint32_t),
           mDetached(false),
+          mIsTrigger(false),
           mAxis(0),
           mPhysicsScene(ps)
     {
@@ -111,6 +112,9 @@ public:
     PhysXUsdPhysicsInterface::MassInformation mMassInfo;
     uint32_t mInstanceIndex;
     bool mDetached;
+    // Creation-time trigger decision (after the triangle-mesh refusal). Unlike eTRIGGER_SHAPE it
+    // does not follow physics:collisionEnabled, so a disabled trigger never counts toward mass.
+    bool mIsTrigger;
     uint32_t mAxis; // axis information used for certain prim types
     PhysXScene* mPhysicsScene;
 };

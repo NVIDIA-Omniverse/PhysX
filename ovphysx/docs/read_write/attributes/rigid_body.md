@@ -131,6 +131,8 @@ Initialization: [PhysicsRigidBodyAPI](../../population/PhysicsRigidBodyAPI.md), 
 Sets input; persists until replaced. Visibility: commit.
 Preserves: centerOfMassPosition.
 
+For a character-controller row, this rotation is in the reported orientation frame. Composing it with orientation recovers the actor mass frame.
+
 ## centerOfMassPosition
 
 `f32`; units: [distance](units.md#length); frame: body; semantic: point.
@@ -142,6 +144,8 @@ Preserves: centerOfMassPosition.
 
 Sets input; persists until replaced. Visibility: commit.
 Preserves: centerOfMassOrientation.
+
+For a character-controller row, this offset is in the reported orientation frame.
 
 ## contactOffset
 
@@ -214,6 +218,8 @@ Applies force; lasts one step. Visibility: commit.
 
 Sets input; persists until replaced. Visibility: commit.
 
+For a character-controller row, this tensor is in the reported orientation frame. Composing it with orientation recovers the actor inertia.
+
 ## inverseInertia
 
 `f32`; units: [1 / (mass * distance^2)](units.md#inverse-inertia); frame: center_of_mass; semantic: matrix.
@@ -221,6 +227,8 @@ Sets input; persists until replaced. Visibility: commit.
 | Access | Layout | Memory |
 |---|---|---|
 | Read | fixed, shape [objects], 9 lanes; column major | CPU |
+
+For a character-controller row, this tensor is in the reported orientation frame, the same frame as inertia.
 
 ## inverseMass
 
@@ -328,7 +336,7 @@ Sets input; persists until replaced. Visibility: commit.
 Sets simulation state; then evolves with simulation. Visibility: commit.
 Preserves: position.
 
-For a character-controller row, reads return the controller prim's world orientation with the capsule-axis correction applied, as in native prim write-back. Character-controller proxies are excluded from rigid-body writes; use CHARACTER_CONTROLLER move.
+For a character-controller row, reads return the prim's creation local-to-world rotation while the up axis is unchanged, with the same correction as native prim write-back. Later transform edits do not update it. Character-controller proxies are excluded from rigid-body writes; use CHARACTER_CONTROLLER move.
 
 ## orientations (instancer)
 
@@ -474,7 +482,7 @@ Runs a command; executes once. Visibility: commit.
 
 **Read:** requires [DirectGPU warmup](#directgpu-warmup).
 
-The scale physics built the body's collision shapes with: the parser's signed decomposition of the body's world transform when the body was created (a replicated clone copies its source's). PhysX carries no scale. Composes with position and orientation (same physics frame) into the body's world matrix, including a character controller's: its orientation includes the capsule-axis correction and its scale keeps the controller prim's authored axes. Constant for the body's lifetime. A scale edit (a USD edit or an OVStage transform change) recreates a CPU-scene body, kinematic or dynamic, which stores the new scale; character controllers, DirectGPU bodies and kinematic bodies driven by time-sampled transforms do not apply the edit, so they keep simulating, and reporting, the creation scale until the prim is removed and re-added or the stage is reattached. DirectGPU serves it from a stored device copy, beside the pose. No point-instancer array form.
+The scale physics built the body's collision shapes with: the parser's signed decomposition of the body's world transform when the body was created (a replicated clone copies its source's). PhysX carries no scale. Composes with position and orientation (same physics frame) into the body's world matrix, including a character controller's: while its up axis is unchanged, its orientation is the prim's creation local-to-world rotation and its scale is the decomposed creation scale. Under shear, rotation and diagonal scale cannot reproduce the original matrix, and the scale decomposition can differ from USD's. Constant for the body's lifetime. A scale edit (a USD edit or an OVStage transform change) recreates a CPU-scene body, kinematic or dynamic, which stores the new scale; character controllers, DirectGPU bodies and kinematic bodies driven by time-sampled transforms do not apply the edit, so they keep simulating, and reporting, the creation scale until the prim is removed and re-added or the stage is reattached. DirectGPU serves it from a stored device copy, beside the pose. No point-instancer array form.
 
 ## wrench
 

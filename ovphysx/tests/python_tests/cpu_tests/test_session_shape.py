@@ -125,7 +125,7 @@ class TestArticulationShapeTensors:
 
     def _load(self, sdk):
         stage = attach_usd_with_ovstage(sdk, data_path("two_articulations.usda"))
-        # Articulations are served once the first simulate has inserted them; warmup is that 1 ns step.
+        # Warmup finishes deferred articulation insertion without simulating CPU scenes.
         sdk.warmup()
         return stage
 

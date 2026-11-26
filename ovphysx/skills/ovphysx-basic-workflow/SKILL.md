@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: "ovphysx build with the task-completion API; Python examples require the ovphysx Python package, and C examples require the OVPhysX SDK plus the matching native OVStage package. Python examples require Python 3.10-3.13, the versions the ovphysx wheel is validated on."
 allowed-tools: Read Shell
 metadata:
-  version: "0.1.11"
+  version: "0.1.12"
   author: NVIDIA Omniverse Physics
   tags: "ovphysx, physics, quickstart"
 ---
@@ -88,9 +88,9 @@ step; `step()` returns the immutable `Task` receipt that `wait_task()` takes, an
 accepted step that fails during execution raises `TaskError` from that wait.
 Rejected submissions raise immediately from `step()`.
 
-Populate USD through the physics population description with RENDERING beside it,
-the compatibility path for USD that may put colliders under native scene-graph
-instances. Sealing composes world transforms with or without RENDERING; see
+Populate USD through the physics population description with RENDERING beside it
+for point-instancer prototype geometry or a shared renderer. Supported native scene-graph
+instances work with physics alone. Sealing composes world transforms with or without RENDERING; see
 [Populating physics](../../docs/ovstage_integration.md#populating-physics-the-physics-population-description).
 
 ### Later ovstage edits

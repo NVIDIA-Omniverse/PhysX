@@ -139,11 +139,15 @@ sleep independently; this read does not make per-link `wake` writes valid.
 
 `CHARACTER_CONTROLLER` has no readable columns. The controller prim is a row of
 `RIGID_BODY` `position` and `orientation`: the backing kinematic actor's global
-position and the controller prim's world orientation, with the capsule-axis
-correction applied as in native prim write-back. `move` updates the controller
+position and, while the up axis is unchanged, the controller prim's local-to-world rotation at creation, with the
+capsule-axis correction applied as in native prim write-back. The simulated capsule
+stays on the `physxCharacterController:upAxis` world token. `move` updates the controller
 and its kinematic target immediately; that rigid-body pose changes on the next
 simulation step, when the target is integrated. `kinematicTargetOrientation`
-uses the same capsule-axis correction. Runtime up-axis edits and authored rotations
+uses the same correction. `centerOfMassPosition`, `centerOfMassOrientation`, `inertia`, and
+`inverseInertia` are expressed in that reported frame, so composing them with `orientation`
+recovers the actor's mass frame. The simulated capsule and its stored mass pose stay on the
+up-axis token. Runtime up-axis edits and later transform edits
 have [native controller limitations](limitations.md).
 
 ## SDF shapes

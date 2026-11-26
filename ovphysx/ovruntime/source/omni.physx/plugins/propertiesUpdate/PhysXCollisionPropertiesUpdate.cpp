@@ -7,6 +7,9 @@
  *
  * @implements REQ-PROPS-COL-001
  * @covers AC-1 AC-2
+ *
+ * @implements REQ-PROPS-COL-002
+ * @covers AC-1 AC-2 AC-3
  */
 
 #include "PhysXPropertiesUpdate.h"
@@ -40,12 +43,35 @@ bool omni::physx::updateShapeEnabled(AttachedStage& attachedStage, ObjectId obje
         return true;
 
 
-    auto setCollisionsEnabledForShape = [&attachedStage](PxShape* shape, bool enabled) {
+    // A trigger is created with eSIMULATION_SHAPE and eSCENE_QUERY_SHAPE cleared and
+    // eTRIGGER_SHAPE set to physics:collisionEnabled (see createShape). A disabled trigger
+    // therefore carries none of the three flags and cannot be told apart from a disabled
+    // regular collider by its flags: ask the source whether the collider is a trigger.
+    // Triggers on triangle meshes are refused at creation and are regular shapes.
+    const omni::physics::parse::IPhysicsSource* src = attachedStage.getSource();
+    const bool hasTriggerSchema =
+        src && src->hasSchema(objectRecord->mKey, attachedStage.getKnownTokens().physxTriggerAPI);
+
+    auto setCollisionsEnabledForShape = [&attachedStage, hasTriggerSchema](PxShape* shape, bool enabled) {
         if (!shape)
             return;
 
-        shape->setFlag(PxShapeFlag::eSIMULATION_SHAPE, enabled);
-        shape->setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, enabled);
+        const bool isTrigger = (shape->getFlags() & PxShapeFlag::eTRIGGER_SHAPE) ||
+                               (hasTriggerSchema && shape->getGeometry().getType() != PxGeometryType::eTRIANGLEMESH);
+        if (isTrigger)
+        {
+            // Only the trigger flag follows physics:collisionEnabled. The simulation flag is
+            // cleared first: PhysX never allows both at once, and a trigger is never simulated
+            // or scene-queried.
+            shape->setFlag(PxShapeFlag::eSIMULATION_SHAPE, false);
+            shape->setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, false);
+            shape->setFlag(PxShapeFlag::eTRIGGER_SHAPE, enabled);
+        }
+        else
+        {
+            shape->setFlag(PxShapeFlag::eSIMULATION_SHAPE, enabled);
+            shape->setFlag(PxShapeFlag::eSCENE_QUERY_SHAPE, enabled);
+        }
         if (enabled && attachedStage.isDebugVisualizationEnabled()) {
             shape->setFlag(PxShapeFlag::eVISUALIZATION, true);
         } else {

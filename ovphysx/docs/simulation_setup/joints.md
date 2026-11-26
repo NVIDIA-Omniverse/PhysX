@@ -192,8 +192,8 @@ and are defined by prim type with codeless schemas:
 gear = stage.DefinePrim("/World/gearJoint", "PhysxPhysicsGearJoint")
 gear.CreateRelationship("physics:body0").SetTargets(["/World/gear0"])
 gear.CreateRelationship("physics:body1").SetTargets(["/World/gear1"])
-gear.CreateRelationship("physxGearJoint:hinge0").SetTargets(["/World/revoluteJoint0"])
-gear.CreateRelationship("physxGearJoint:hinge1").SetTargets(["/World/revoluteJoint1"])
+gear.CreateRelationship("physics:hinge0").SetTargets(["/World/revoluteJoint0"])
+gear.CreateRelationship("physics:hinge1").SetTargets(["/World/revoluteJoint1"])
 ```
 
 > Gear and rack-and-pinion joints are CPU-only (they run through the CPU pipeline

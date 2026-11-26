@@ -82,10 +82,11 @@ private:
  * links, kinematic bodies driven by time-sampled transforms): each publication
  * overwrites the matrix a hierarchy recomputation derived from the edit with one
  * at the creation scale, and its hierarchy computation folds that matrix into the
- * local transform. A character controller's orientation is its capsule
- * actor's, rotated so the capsule axis follows the up axis, while its scale keeps
- * the prim's authored axes, so its matrix is not the prim's. The stored scale is the
- * parser's decomposition of the world transform and does not preserve shear. For a
+ * local transform. While its up axis is unchanged, a character controller's
+ * orientation is its prim's creation local-to-world rotation, and its scale is
+ * the decomposed creation scale. The simulated capsule follows the up-axis token.
+ * The stored scale is the parser's decomposition of the world transform and
+ * does not preserve shear. For a
  * nondegenerate, shear-free world matrix, a negative linear determinant gives
  * three negative scale components; a positive one gives three positive
  * components. The physics rotation absorbs the remaining signs, so it need not

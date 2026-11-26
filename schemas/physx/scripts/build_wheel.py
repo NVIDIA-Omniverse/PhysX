@@ -245,6 +245,8 @@ def main() -> int:
 
     # --- Packaging metadata ----------------------------------------------------
     shutil.copy2(PYTHON_DIR / "pyproject.toml", STAGING_DIR / "pyproject.toml")
+    for filename in ("LICENSE.txt", "LICENSE-source.txt"):
+        shutil.copy2(PYTHON_DIR / filename, STAGING_DIR / filename)
     readme = PYTHON_DIR / "README.md"
     if readme.exists():
         shutil.copy2(readme, STAGING_DIR / "README.md")
