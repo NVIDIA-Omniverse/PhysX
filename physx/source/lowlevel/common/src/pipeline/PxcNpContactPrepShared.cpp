@@ -185,7 +185,10 @@ PxU32 physx::writeCompressedContact(const PxContactPoint* const PX_RESTRICT cont
 
 	// Calculate friction data size
 
-	const PxU32 frictionPatchesSize = numPatches * sizeof(PxFrictionPatch);
+	// A modifiable pair gets room for one friction patch per contact point, like its patch headers above:
+	// runModifiableContactManagers can split patches after the contact modify callback, and without
+	// contact stream pools this buffer is not reserved again.
+	const PxU32 frictionPatchesSize = (isModifiable ? totalContactPoints : numPatches) * sizeof(PxFrictionPatch);
 
 	PxU8* PX_RESTRICT frictionPatchesData = NULL;
 
