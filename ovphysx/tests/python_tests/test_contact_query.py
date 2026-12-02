@@ -92,8 +92,9 @@ def test_contact_query_filtered_detail_device(physx_sdk, tmp_path):
         ContactSelection("/World/Light", ["/World/Ground", "/World/Heavy"]),
     ]
     attributes = [FILTERED_CONTACT_COUNT, FILTERED_CONTACT_FORCE, FILTERED_CONTACT_NORMAL, FILTERED_CONTACT_POINT]
-    columns, meta = read_contact_columns(physx_sdk, stage, attributes, contacts=contacts)
-    check_filtered_contact_detail(columns, meta, True, {"/World/Heavy": HEAVY, "/World/Light": LIGHT})
+    for pack_arrays in (False, True):
+        columns, meta = read_contact_columns(physx_sdk, stage, attributes, contacts=contacts, pack_arrays=pack_arrays)
+        check_filtered_contact_detail(columns, meta, True, {"/World/Heavy": HEAVY, "/World/Light": LIGHT})
 
 
 def test_contact_query_repeated_reads_keep_their_arrays_device(physx_sdk, tmp_path):
@@ -117,12 +118,19 @@ def test_contact_query_repeated_reads_keep_their_arrays_device(physx_sdk, tmp_pa
     ]
 
     kept = []
+    kept_points = []
     for steps in (10, 140, 1, 1):
         for _ in range(steps):
             physx_sdk.step(1.0 / 60.0)
         physx_sdk.wait_all()
-        result = physx_sdk.read_sync(SimObjectType.CONTACT_SENSOR, [NORMAL_CONTACT_FORCE_MATRIX], contacts=contacts)
-        (group,) = result.groups
+        query = physx_sdk.query(SimObjectType.CONTACT_SENSOR, contacts=contacts).wait()
+        result = physx_sdk.read(query, [NORMAL_CONTACT_FORCE_MATRIX, FILTERED_CONTACT_POINT]).wait()
+        group = result.fetch_next(pack_arrays=True).wait()
+        points = result.fetch_next(pack_arrays=True).wait()
+        assert points is not None and len(points.tensors) == 2
+        kept_points.append((points.tensors[0], points.tensors[0].numpy().copy()))
+        query.close().wait()
+        del points
         assert paths.get_path_strings(group.prim_list) == ["/World/Light", "/World/Heavy"]
         tensor = group.tensors[0]
         assert tensor.device.is_cuda and tuple(tensor.shape) == (2, 3)
@@ -135,7 +143,7 @@ def test_contact_query_repeated_reads_keep_their_arrays_device(physx_sdk, tmp_pa
     for values in resting:
         assert abs(values[0][2] - LIGHT) < 0.05 * LIGHT, values
         assert abs(values[1][2] - HEAVY) < 0.05 * HEAVY, values
-    for tensor, values in kept:
+    for tensor, values in kept + kept_points:
         numpy.testing.assert_array_equal(tensor.numpy(), values)
 
 

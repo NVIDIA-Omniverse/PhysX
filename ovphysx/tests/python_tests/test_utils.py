@@ -422,13 +422,13 @@ def slide(physx, pattern, vx=0.5):
     physx.step_sync(1.0 / 60.0)
 
 
-def read_contact_columns(physx, stage, attributes, **read_kwargs):
+def read_contact_columns(physx, stage, attributes, *, pack_arrays=False, **read_kwargs):
     """Read contact-sensor columns as ``{attribute: [(path, row_values), ...]}``, rows in order.
 
     Also returns ``{attribute: (is_cuda, shape)}`` for each group: a fixed group's tensor shape, or for an
     array group (one tensor per sensor) the tuple of its tensors' shapes, a row's values then being its
     elements one after the other -- prim-path handles resolved to path strings ("" for 0).
-    ``read_kwargs`` go to ``PhysX.read_sync``.
+    ``read_kwargs`` go to ``PhysX.query``; both array layouts use the same physical assertions.
     """
     import numpy
     import ovstage
@@ -436,15 +436,19 @@ def read_contact_columns(physx, stage, attributes, **read_kwargs):
 
     paths = ovstage.PathDictionary(stage)
     columns, meta = {}, {}
-    with physx.read_sync(SimObjectType.CONTACT_SENSOR, list(attributes), **read_kwargs) as result:
-        for group in result.groups:
+    with physx.query(SimObjectType.CONTACT_SENSOR, **read_kwargs).wait() as query, physx.read(query, list(attributes)).wait() as result:
+        while (group := result.fetch_next(pack_arrays=pack_arrays).wait()) is not None:
             attr = paths.token_to_string(group.attribute)
             prims = paths.get_path_strings(group.prim_list)
             rows = columns.setdefault(attr, [])
             if group.is_array:
-                meta[attr] = (group.tensors[0].device.is_cuda, tuple(tuple(t.shape) for t in group.tensors))
-                for path, tensor in zip(prims, group.tensors):
-                    values = tensor.numpy().reshape(-1)
+                arrays = [tensor.numpy() for tensor in group.tensors]
+                if pack_arrays:
+                    assert len(arrays) == 2 and len(arrays[1]) == len(prims) + 1
+                    arrays = numpy.split(arrays[0], arrays[1][1:-1])
+                meta[attr] = (group.tensors[0].device.is_cuda, tuple(tuple(a.shape) for a in arrays))
+                for path, array in zip(prims, arrays, strict=True):
+                    values = array.reshape(-1)
                     if values.dtype == numpy.uint64:  # prim-path handles
                         names = [paths.path_to_string(ovstage.PrimPath(int(h))) if h else "" for h in values]
                         rows.append((path, names))

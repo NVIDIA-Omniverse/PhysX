@@ -25,6 +25,14 @@ The column has one row per object, in one of two shapes:
 - **Array group** — each object's value is a list, and the lengths differ (e.g. a deformable body's
   number of points), so it can't be rectangular: you get **one array per object**.
 
+Python callers can request `result.fetch_next(pack_arrays=True)` to consume an array group in
+bulk. Its `tensors` then contains **two arrays**: concatenated values and CPU `int64` prefix
+offsets. Values for prim `i` occupy `values[offsets[i]:offsets[i + 1]]`; offsets has
+`prim_count + 1` entries, starts at zero, and ends at the value count. Fixed groups are unchanged.
+Contiguous contact arrays borrow the existing native allocation, avoiding per-body Warp wrappers
+and copies. Other array groups are concatenated into an owned buffer. Keep the read session open
+while using its values, just as with ordinary reads. The default per-prim layout is unchanged.
+
 An articulation joint is the exception to "one row per object": its group is fixed with one row per
 DOF, and a joint's path repeats once per axis in the prim list
 ([Articulation joints](readable.md)).

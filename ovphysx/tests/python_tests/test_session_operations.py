@@ -817,7 +817,7 @@ def test_read_fetch_materializes_once_at_first_result_access(sdk):
     sdk._lib.groups.append(native)
     current = ["stream at wait"]
     converted = []
-    sdk._materialize_read_group = lambda group, kind, holder: converted.append(current[0]) or object()
+    sdk._materialize_read_group = lambda group, kind, holder, **kwargs: converted.append(current[0]) or object()
     operation = session.fetch_next()
     sdk.wait_all()
     assert converted == []

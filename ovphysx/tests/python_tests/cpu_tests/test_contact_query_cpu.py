@@ -147,8 +147,9 @@ def test_cpu_contact_query_filtered_detail(physx_sdk_cpu, tmp_path):
         ContactSelection("/World/Light", ["/World/Ground", "/World/Heavy"]),
     ]
     attributes = [FILTERED_CONTACT_COUNT, FILTERED_CONTACT_FORCE, FILTERED_CONTACT_NORMAL, FILTERED_CONTACT_POINT]
-    columns, meta = read_contact_columns(physx_sdk_cpu, stage, attributes, contacts=contacts)
-    check_filtered_contact_detail(columns, meta, False, {"/World/Heavy": HEAVY, "/World/Light": LIGHT})
+    for pack_arrays in (False, True):
+        columns, meta = read_contact_columns(physx_sdk_cpu, stage, attributes, contacts=contacts, pack_arrays=pack_arrays)
+        check_filtered_contact_detail(columns, meta, False, {"/World/Heavy": HEAVY, "/World/Light": LIGHT})
 
 
 # ---------------------------------------------------------------------------

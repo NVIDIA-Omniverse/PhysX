@@ -818,7 +818,10 @@ class ReadGroup(NamedTuple):
         tensors: One ``warp.array`` per native tensor (1 for a fixed column;
             per-prim for an array group). A tuple width above 1 is the trailing dim
             (a vec3 column is shape ``[N, 3]``); a single-lane column stays ``[N]``.
-            Non-empty arrays alias the read session's snapshot storage. They are
+            With ``fetch_next(pack_arrays=True)``, an array column instead returns two
+            tensors: concatenated values and CPU int64 prefix offsets of length
+            ``prim_count + 1``. Fixed columns keep their ordinary representation.
+            Non-empty ordinary arrays alias the read session's snapshot storage. They are
             invalid once the :class:`ReadResult` is closed; a result dropped without
             a close stays alive while they are.
         cuda_stream: Producer stream for a device column, or ``0``. The read emits
@@ -1379,8 +1382,15 @@ class ReadResult:
         self._validate()
         return _stage_dictionary(self._stage)
 
-    def fetch_next(self) -> Operation[ReadGroup | None]:
-        """Submit one fetch; materialize its arrays only on typed result access."""
+    def fetch_next(self, *, pack_arrays: bool = False) -> Operation[ReadGroup | None]:
+        """Submit one fetch; materialize its arrays only on typed result access.
+
+        ``pack_arrays`` concatenates an array column's per-prim tensors along their
+        first dimension. ``group.tensors`` then contains packed values followed by
+        CPU int64 prefix offsets, which partition the values in prim order.
+        Fixed columns are unchanged.
+        Contiguous contact arrays borrow one native buffer; other arrays are copied.
+        """
         self._validate()
         output = POINTER(ovstage_read_group_t)()
         receipt = self._sdk._lib.ovphysx_fetch_read_next(
@@ -1428,7 +1438,7 @@ class ReadResult:
             if not holder._read or group_id[0] not in holder._group_ids:
                 finish()
                 raise RuntimeError("read group has been released before materialization")
-            group = self._sdk._materialize_read_group(output.contents, self._object_type, holder)
+            group = self._sdk._materialize_read_group(output.contents, self._object_type, holder, pack_arrays=pack_arrays)
             self.groups.append(group)
             finish()
             return group
@@ -6118,7 +6128,7 @@ class PhysX:
                 raise error
             raise
 
-    def _materialize_read_group(self, group, object_type, release):
+    def _materialize_read_group(self, group, object_type, release, *, pack_arrays=False):
         import warp as wp
         _warn_if_warp_build_breaks_cpu_mode(wp)
         # Physics output groups carry one attribute column.
@@ -6127,9 +6137,44 @@ class PhysX:
         column = group.columns[0]
         self._order_warp_stream_after_group(column, wp)
         tensors = []
+        arrays = []
         index_map = prim_index_map = None
         try:
-            if column.data.tensors:
+            if pack_arrays and column.is_array and column.data.tensor_count:
+                descriptors = column.data.tensors
+                first = descriptors[0]
+                offsets = [0]
+                for i in range(int(column.data.tensor_count)):
+                    tensor = descriptors[i]
+                    if int(tensor.ndim) != 1:
+                        raise ValueError("pack_arrays requires one-dimensional native array tensors")
+                    offsets.append(offsets[-1] + int(tensor.shape[0]))
+                # publishArrayRuns emits ascending, nonoverlapping slices of one contact
+                # column allocation. Its dtype/device/stride are uniform. Endpoint span
+                # equals element count exactly when selection has left no gaps.
+                element_bytes = _dl_int(first.dtype.bits) * _dl_int(first.dtype.lanes) // 8
+                contiguous = (object_type == SimObjectType.CONTACT_SENSOR
+                              and _dltensor_data_ptr(tensor) + int(tensor.shape[0]) * element_bytes
+                              == _dltensor_data_ptr(first) + offsets[-1] * element_bytes)
+                if contiguous:
+                    # Contact array runs are slices of one session-owned column allocation.
+                    # Wrap that allocation once, retaining the same lease as a per-prim read.
+                    packed = DLTensor.from_buffer_copy(first)
+                    shape = (c_int64 * 1)(offsets[-1])
+                    packed.shape = shape
+                    tensors.append(self._dltensor_to_warp_array(packed, wp, release))
+                else:
+                    arrays = [self._dltensor_to_warp_array(descriptors[i], wp, release)
+                              for i in range(int(column.data.tensor_count))]
+                    packed = wp.empty((offsets[-1], *arrays[0].shape[1:]), dtype=arrays[0].dtype,
+                                      device=arrays[0].device)
+                    offset = 0
+                    for array in arrays:
+                        wp.copy(packed.flatten(), array.flatten(), dest_offset=offset)
+                        offset += array.size
+                    tensors.append(packed)
+                tensors.append(wp.array(offsets, dtype=wp.int64, device="cpu"))
+            elif column.data.tensors:
                 for i in range(int(column.data.tensor_count)):
                     tensors.append(self._dltensor_to_warp_array(column.data.tensors[i], wp, release))
             index_map = self._u32_warp_array(column.data.index_map, int(column.data.count), wp, release)
@@ -6138,6 +6183,8 @@ class PhysX:
             # Cached conversion errors retain tracebacks. Do not let their frames
             # silently retain an array that was never exposed to the caller.
             tensors.clear()
+            arrays.clear()
+            array = packed = None
             index_map = prim_index_map = None
             raise
         return ReadGroup(

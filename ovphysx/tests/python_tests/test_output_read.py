@@ -524,6 +524,14 @@ def test_read_selection_instancer(physx_sdk):
     assert set(selected) == {"/World/Instances"}  # the standalone body is not emitted
     np.testing.assert_allclose(selected["/World/Instances"], whole["/World/Instances"], rtol=1e-5, atol=1e-5)
 
+    # Non-contact array columns support the same packed layout, with owned storage.
+    with physx_sdk.query(SimObjectType.RIGID_BODY, pattern="/World/Instances").wait() as query:
+        with physx_sdk.read(query, ["position"]).wait() as result:
+            group = result.fetch_next(pack_arrays=True).wait()
+            values, offsets = group.tensors
+            np.testing.assert_array_equal(offsets.numpy(), [0, len(values)])
+            np.testing.assert_allclose(values.numpy().reshape(-1), selected["/World/Instances"], rtol=1e-5, atol=1e-5)
+
 
 def test_write_selection_instancer(physx_sdk):
     """A selected write over one point instancer scatters only its instances; the standalone body is
