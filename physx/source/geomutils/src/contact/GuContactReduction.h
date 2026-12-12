@@ -143,16 +143,42 @@ public:
 	{
 		if (mNbContacts <= TMaxContactsPerPatch)
 			return;
-		// P0: most extreme point
-		float maxDistOrigSq = -1;
+		// Measure P0 from the patch centroid rather than the world origin, so the
+		// selected anchors do not depend on where the patch sits in world space.
+		// Anchor the sum at p0 to preserve float32 precision far from the origin
+		// and avoid overflow on bounded patches at large coordinates.
+		const PxVec3 p0 = getPoint(0);
+		PxVec3 relSum(0.0f);
+		PxReal sepSum = mSeparation[0];
+		for (PxU32 i = 1; i < mNbContacts; ++i)
+		{
+			relSum += getPoint(i) - p0;
+			sepSum += mSeparation[i];
+		}
+		// A single NaN/inf would poison the centroid and the anchor searches below,
+		// and could leave P2/P3 unassigned. Drop non-finite contacts (rare slow path).
+		PxVec3 centroid;
+		if (!p0.isFinite() || !relSum.isFinite() || !PxIsFinite(sepSum) || !mRootNormal.isFinite())
+		{
+			if (!compactFiniteContacts(centroid))
+				return;
+		}
+		else
+		{
+			centroid = p0 + relSum * (1.0f / float(mNbContacts));
+		}
+
+		// P0: most extreme point relative to centroid
+		float maxDistOrigSq = -1.0f;
 		PxU32 P0Idx = 0;
-		PxVec3 P0;
+		PxVec3 P0 = getPoint(0);
 		for (PxU32 i = 0; i < mNbContacts; ++i)
 		{
 			const PxVec3 p = getPoint(i);
-			float distOrigSq = p.magnitudeSquared();
+			const PxVec3 rel = p - centroid;
+			float distOrigSq = rel.magnitudeSquared();
 			if (planarize)
-				distOrigSq -= square(p.dot(mRootNormal));
+				distOrigSq -= square(rel.dot(mRootNormal));
 			if (distOrigSq > maxDistOrigSq)
 			{
 				maxDistOrigSq = distOrigSq;
@@ -161,9 +187,9 @@ public:
 			}
 		}
 		// P1: most distant point from P0
-		float maxDistP0Sq = -1;
-		PxU32 P1Idx = 0;
-		PxVec3 P1;
+		float maxDistP0Sq = -1.0f;
+		PxU32 P1Idx = P0Idx;
+		PxVec3 P1 = P0;
 		for (PxU32 i = 0; i < mNbContacts; ++i)
 		{
 			const PxVec3 p = getPoint(i);
@@ -179,9 +205,28 @@ public:
 			}
 		}
 
-		if (P0Idx == P1Idx) // P0 == P1 => all points equal. keep only the first
+		if (P0Idx == P1Idx) // P0 == P1 => all points equal; keep the deepest contact
 		{
-			// TODO(CA): account for differences in penetration? should not occur
+			PxU32 deepestIdx = 0;
+			PxReal minSep = mSeparation[0];
+			for (PxU32 i = 1; i < mNbContacts; ++i)
+			{
+				if (mSeparation[i] < minSep)
+				{
+					minSep = mSeparation[i];
+					deepestIdx = i;
+				}
+			}
+			if (deepestIdx != 0)
+			{
+				mPointX[0] = mPointX[deepestIdx];
+				mPointY[0] = mPointY[deepestIdx];
+				mPointZ[0] = mPointZ[deepestIdx];
+				mNormalX[0] = mNormalX[deepestIdx];
+				mNormalY[0] = mNormalY[deepestIdx];
+				mNormalZ[0] = mNormalZ[deepestIdx];
+				mSeparation[0] = mSeparation[deepestIdx];
+			}
 			mNbContacts = 1;
 			return;
 		}
@@ -210,6 +255,27 @@ public:
 				P3 = p;
 			}
 		}
+		// P2Idx/P3Idx can only remain unassigned if the dot product overflows to +/-inf or NaN.
+		// Fall back to distinct remaining indices (guaranteed to exist since mNbContacts > 4).
+		if (P2Idx == PX_MAX_U32 || P3Idx == PX_MAX_U32)
+		{
+			for (PxU32 i = 0; i < mNbContacts && (P2Idx == PX_MAX_U32 || P3Idx == PX_MAX_U32); ++i)
+			{
+				if (i == P0Idx || i == P1Idx || i == P2Idx || i == P3Idx)
+					continue;
+				if (P2Idx == PX_MAX_U32)
+				{
+					P2Idx = i;
+					P2 = getPoint(i);
+				}
+				else
+				{
+					P3Idx = i;
+					P3 = getPoint(i);
+				}
+			}
+		}
+		PX_ASSERT(P2Idx != PX_MAX_U32 && P3Idx != PX_MAX_U32);
 		// cluster the points
 		PxReal anchorSeparation[TMaxContactsPerPatch];
 		PxU32 anchorDeepestIdx[TMaxContactsPerPatch];
@@ -317,6 +383,45 @@ public:
 		mNbContacts = TMaxContactsPerPatch;
 	}
 protected:
+	// Remove contacts with a non-finite point or separation, recomputing mMinSeparation
+	// and a finite patch centroid. Returns false if no reduction is needed afterwards.
+	PX_NOINLINE bool compactFiniteContacts(PxVec3& centroid)
+	{
+		PxU32 nbFinite = 0;
+		PxReal minSep = PX_MAX_REAL;
+		for (PxU32 i = 0; i < mNbContacts; ++i)
+		{
+			const PxVec3 p = getPoint(i);
+			const PxReal sep = mSeparation[i];
+			if (!p.isFinite() || !PxIsFinite(sep))
+				continue;
+			mPointX[nbFinite] = mPointX[i];
+			mPointY[nbFinite] = mPointY[i];
+			mPointZ[nbFinite] = mPointZ[i];
+			mNormalX[nbFinite] = mNormalX[i];
+			mNormalY[nbFinite] = mNormalY[i];
+			mNormalZ[nbFinite] = mNormalZ[i];
+			mSeparation[nbFinite] = sep;
+			if (sep < minSep)
+				minSep = sep;
+			++nbFinite;
+		}
+		mNbContacts = nbFinite;
+		mMinSeparation = minSep;
+		if (!mRootNormal.isFinite())
+			mRootNormal = PxVec3(0.0f);
+		if (mNbContacts <= TMaxContactsPerPatch)
+			return false;
+
+		// Scale each term before summing so finite points near +/-FLT_MAX cannot overflow.
+		const float invN = 1.0f / float(mNbContacts);
+		centroid = PxVec3(0.0f);
+		for (PxU32 i = 0; i < mNbContacts; ++i)
+			centroid += getPoint(i) * invN;
+		if (!centroid.isFinite())
+			centroid = getPoint(0);
+		return true;
+	}
 
 	float mNormalX[TContactBufSz];
 	float mNormalY[TContactBufSz];
@@ -339,6 +444,7 @@ protected:
 
 	PX_COMPILE_TIME_ASSERT((TContactBufSz * sizeof(float)) % 32 == 0);
 	PX_COMPILE_TIME_ASSERT(TContactBufSz > TMaxContactsPerPatch);
+	PX_COMPILE_TIME_ASSERT(TMaxContactsPerPatch > 4);
 };
 
 template <PxU8 TMaxContactsPerPatch, PxU32 TMaxPatches, PxU32 TPatchBufSz>
