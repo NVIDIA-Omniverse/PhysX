@@ -79,13 +79,12 @@ void PrunerExt::addToDirtyList(PrunerHandle handle, bool dynamic, const PxTransf
 
 void PrunerExt::removeFromDirtyList(PrunerHandle handle)
 {
-	PxBitMap& dirtyMap = mDirtyMap;
-//	if(dirtyMap.test(handle))
-	if(dirtyMap.boundedTest(handle))
-	{
-		dirtyMap.reset(handle);
-		mDirtyList.findAndReplaceWithLast(handle);
-	}
+	// Do not search & remove the handle from mDirtyList here: that search is linear in
+	// the number of pending shapes, so removing many moved shapes before the next flush
+	// is quadratic. The bitmap is the authority; processDirtyList() skips entries whose
+	// bit is no longer set. This is the same scheme the newer query system uses (see
+	// GuQuerySystem.cpp).
+	mDirtyMap.boundedReset(handle);
 
 	// PT: if we remove the object that made us set mDirtyStatic to true, tough luck,
 	// we don't bother fixing that bool here. It's going to potentially cause an
@@ -97,11 +96,19 @@ bool PrunerExt::processDirtyList(PxU32 index, const Adapter& adapter, float infl
 	const PxU32 numDirtyList = mDirtyList.size();
 	if(!numDirtyList)
 		return false;
-	const PrunerHandle* const prunerHandles = mDirtyList.begin();
+	PrunerHandle* const prunerHandles = mDirtyList.begin();
 
+	PxU32 nbValid = 0;
 	for(PxU32 i=0; i<numDirtyList; i++)
 	{
 		const PrunerHandle handle = prunerHandles[i];
+		if(!mDirtyMap.boundedTest(handle))
+			continue;	// stale: removed, or removed and reused by a shape that is not dirty
+
+		// Reset the bit here, not after updateObjects: this class applies the new
+		// transform in addToDirtyList, so a handle that was removed and re-added is
+		// processed once with the current payload. (GuQuerySystem stores a transform
+		// per entry and replays them instead.)
 		mDirtyMap.reset(handle);
 
 		// PT: we compute the new bounds and store them directly in the pruner structure to avoid copies. We delay the updateObjects() call
@@ -112,9 +119,13 @@ bool PrunerExt::processDirtyList(PxU32 index, const Adapter& adapter, float infl
 		const PrunerPayload& pp = mPruner->getPayloadData(handle, &ppd);
 
 		computeBounds(*ppd.mBounds, adapter.getGeometry(pp), *ppd.mTransform, 0.0f, inflation);
+
+		prunerHandles[nbValid++] = handle;
 	}
 	// PT: batch update happens after the loop instead of once per loop iteration
-	mPruner->updateObjects(prunerHandles, numDirtyList);
+	if(nbValid)
+		mPruner->updateObjects(prunerHandles, nbValid);
+
 	mDirtyList.clear();
 
 	const bool ret = mDirtyStatic;
