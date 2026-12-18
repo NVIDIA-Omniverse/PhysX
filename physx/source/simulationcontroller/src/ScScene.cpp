@@ -20,10 +20,6 @@
 #include "ScArticulationCore.h"
 #include "DyIslandManager.h"
 
-#if defined(__APPLE__) && defined(__POWERPC__)
-	#include <ppc_intrinsics.h>
-#endif
-
 #if PX_SUPPORT_GPU_PHYSX
 	#include "PxvGlobals.h"
 	#include "PxPhysXGpu.h"

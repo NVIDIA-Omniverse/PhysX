@@ -13,10 +13,6 @@
 #include "ScSimStats.h"
 #include "PxsCCD.h"
 
-#if defined(__APPLE__) && defined(__POWERPC__)
-	#include <ppc_intrinsics.h>
-#endif
-
 #if PX_SUPPORT_GPU_PHYSX
 	#include "PxPhysXGpu.h"
 	#include "cudamanager/PxCudaContextManager.h"
