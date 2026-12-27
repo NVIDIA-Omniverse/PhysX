@@ -62,7 +62,7 @@ struct PxVehiclePhysXConstraintState
 	/**
 	\brief damping coefficient applied to the tire's longitudinal and lateral velocities.
 	
-	The constraint sets a target velocity of 0 and the damping coefficient will impact the size of the
+	The constraint targets zero velocity relative to the road and the damping coefficient affects the size of the
 	impulse applied to reach the target. Since damping acts as a stiffness with respect to the velocity,
 	too large a value can cause instabilities.
 	*/
@@ -96,6 +96,11 @@ struct PxVehiclePhysXConstraintState
 	\see Px1DConstraint::RestitutionModifiers::restitution
 	*/
 	PxReal restitution;
+
+	/**
+	\brief World-space road velocity at the tire contact point projected onto each active tire direction.
+	*/
+	PxReal tireVelocityTargets[PxVehicleTireDirectionModes::eMAX_NB_PLANAR_DIRECTIONS];
 
 	PX_FORCE_INLINE void setToDefault()
 	{
@@ -197,7 +202,7 @@ PX_FORCE_INLINE PxU32 vehicleConstraintSolverPrep
 			p.angular1 = PxVec3(0);
 			p.minImpulse = -FLT_MAX;
 			p.maxImpulse = FLT_MAX;
-			p.velocityTarget = 0.0f;
+			p.velocityTarget = data[i].tireVelocityTargets[PxVehicleTireDirectionModes::eLONGITUDINAL];
 			p.mods.spring.damping = data[i].tireDamping[PxVehicleTireDirectionModes::eLONGITUDINAL];
 			// note: no stiffness specified as this will have no effect with geometricError=0
 			p.flags = Px1DConstraintFlag::eSPRING | Px1DConstraintFlag::eACCELERATION_SPRING;
@@ -219,7 +224,7 @@ PX_FORCE_INLINE PxU32 vehicleConstraintSolverPrep
 			p.angular1 = PxVec3(0);
 			p.minImpulse = -FLT_MAX;
 			p.maxImpulse = FLT_MAX;
-			p.velocityTarget = 0.0f;
+			p.velocityTarget = data[i].tireVelocityTargets[PxVehicleTireDirectionModes::eLATERAL];
 			p.mods.spring.damping = data[i].tireDamping[PxVehicleTireDirectionModes::eLATERAL];
 			// note: no stiffness specified as this will have no effect with geometricError=0
 			p.flags = Px1DConstraintFlag::eSPRING | Px1DConstraintFlag::eACCELERATION_SPRING;

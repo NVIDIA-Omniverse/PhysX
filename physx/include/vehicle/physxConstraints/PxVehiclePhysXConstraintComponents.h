@@ -80,7 +80,7 @@ public:
 				context.tireStickyParams.stickyParams[PxVehicleTireDirectionModes::eLATERAL].damping,
 				tireDirectionStates[wheelId], tireStickyStates[wheelId], 
 				*rigidBodyState,
-				constraints->constraintStates[wheelId]);
+				constraints->constraintStates[wheelId], wheelRoadGeomStates[wheelId].velocity);
 		}
 
 		return true;

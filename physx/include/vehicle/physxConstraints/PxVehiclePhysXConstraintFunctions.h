@@ -35,7 +35,7 @@ resolved with a constraint.
 of the suspension force.
 \param[in] groundPlaneNormal The normal direction of the ground plane the wheel is driving on. A normalized vector is
            expected.
-\param[in] tireStickyDampingLong The damping coefficient to use in the constraint to approach a zero target velocity
+\param[in] tireStickyDampingLong The damping coefficient used to approach zero velocity relative to the road
            along the longitudinal tire axis.
 \param[in] tireStickyDampingLat Same concept as tireStickyDampingLong but for the lateral tire axis.
 \param[in] tireDirectionState describes the longitudinal and lateral directions of the tire in the world frame.
@@ -43,8 +43,9 @@ of the suspension force.
 \param[in] rigidBodyState describes the pose of the rigid body.
 \param[out] constraintState is the data structure that will be read by the associated PxScene in the next call to 
 PxScene::simulate().
+\param[in] groundVelocity World-space velocity of the road at this wheel's contact point. Defaults to a stationary road.
 \note Constraints include suspension constraints to account for suspension travel limit and sticky 
-tire constraints that bring the vehicle to rest at low longitudinal and lateral speed.
+tire constraints that bring the vehicle to rest relative to the road at low longitudinal and lateral speed.
 */
 void PxVehiclePhysXConstraintStatesUpdate
 (const PxVehicleSuspensionParams& suspensionParams,
@@ -54,7 +55,7 @@ void PxVehiclePhysXConstraintStatesUpdate
  const PxReal tireStickyDampingLong, const PxReal tireStickyDampingLat, 
  const PxVehicleTireDirectionState& tireDirectionState, const PxVehicleTireStickyState& tireStickyState,
  const PxVehicleRigidBodyState& rigidBodyState,
- PxVehiclePhysXConstraintState& constraintState);
+ PxVehiclePhysXConstraintState& constraintState, const PxVec3& groundVelocity = PxVec3(PxZero));
 
 #if !PX_DOXYGEN
 } // namespace physx

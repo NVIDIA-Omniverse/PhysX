@@ -849,11 +849,13 @@ struct PhysXConstraintState
 	OmniPvdAttributeHandle tireLongLinearAH;
 	OmniPvdAttributeHandle tireLongAngularAH;
 	OmniPvdAttributeHandle tireLongDampingAH;
+	OmniPvdAttributeHandle tireLongVelocityTargetAH;
 
 	OmniPvdAttributeHandle tireLatActiveStatusAH;
 	OmniPvdAttributeHandle tireLatLinearAH;
 	OmniPvdAttributeHandle tireLatAngularAH;
 	OmniPvdAttributeHandle tireLatDampingAH;
+	OmniPvdAttributeHandle tireLatVelocityTargetAH;
 
 	OmniPvdAttributeHandle suspActiveStatusAH;
 	OmniPvdAttributeHandle suspLinearAH;
