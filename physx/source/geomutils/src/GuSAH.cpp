@@ -123,10 +123,10 @@ bool SAH_Buffers::split(PxU32& leftCount, PxU32 nb, const PxU32* PX_RESTRICT pri
 			for (PxU32 i = 0; i < nb - 1; ++i)
 			{
 				const float pBelow = cumulativeLower[i];// * invTotalSA;
-				const float pAbove = cumulativeUpper[i];// * invTotalSA;
+				const float pAbove = cumulativeUpper[i + 1];// * invTotalSA;
 
-//				const float cost = 0.125f + (pBelow * i + pAbove * float(nb - i));
-				const float cost = (pBelow * i + pAbove * float(nb - i));
+//				const float cost = 0.125f + (pBelow * float(i + 1) + pAbove * float(nb - i - 1));
+				const float cost = (pBelow * float(i + 1) + pAbove * float(nb - i - 1));
 				if(cost <= bestCost)
 				{
 					bestCost = cost;
