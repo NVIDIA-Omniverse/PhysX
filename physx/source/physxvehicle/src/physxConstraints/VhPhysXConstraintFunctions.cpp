@@ -58,10 +58,12 @@ void PxVehiclePhysXConstraintStatesUpdate
  const PxReal tireStickyDampingLong, const PxReal tireStickyDampingLat, 
  const PxVehicleTireDirectionState& trDirState, const PxVehicleTireStickyState& trStickyState,
  const PxVehicleRigidBodyState& rigidBodyState,
- PxVehiclePhysXConstraintState& cnstrtState)
+ PxVehiclePhysXConstraintState& cnstrtState, const PxVec3& groundVelocity)
 {
 	cnstrtState.setToDefault();
 
+	// The constraint is attached to the vehicle and the world. Match the road's
+	// velocity at this wheel so that damping acts on the same relative speed as tire slip.
 	//Sticky tire longitudinal
 	{
 		const bool isActive = trStickyState.activeStatus[PxVehicleTireDirectionModes::eLONGITUDINAL];
@@ -71,6 +73,7 @@ void PxVehiclePhysXConstraintStatesUpdate
 			cnstrtState.tireLinears[PxVehicleTireDirectionModes::eLONGITUDINAL] = trDirState.directions[PxVehicleTireDirectionModes::eLONGITUDINAL];
 			cnstrtState.tireAngulars[PxVehicleTireDirectionModes::eLONGITUDINAL] = computeTireAngular(suspParams, suspComplianceState, trDirState, rigidBodyState, PxVehicleTireDirectionModes::eLONGITUDINAL);
 			cnstrtState.tireDamping[PxVehicleTireDirectionModes::eLONGITUDINAL] = tireStickyDampingLong;
+			cnstrtState.tireVelocityTargets[PxVehicleTireDirectionModes::eLONGITUDINAL] = groundVelocity.dot(trDirState.directions[PxVehicleTireDirectionModes::eLONGITUDINAL]);
 		}
 	}
 
@@ -83,6 +86,7 @@ void PxVehiclePhysXConstraintStatesUpdate
 			cnstrtState.tireLinears[PxVehicleTireDirectionModes::eLATERAL] = trDirState.directions[PxVehicleTireDirectionModes::eLATERAL];
 			cnstrtState.tireAngulars[PxVehicleTireDirectionModes::eLATERAL] = computeTireAngular(suspParams, suspComplianceState, trDirState, rigidBodyState, PxVehicleTireDirectionModes::eLATERAL);
 			cnstrtState.tireDamping[PxVehicleTireDirectionModes::eLATERAL] = tireStickyDampingLat;
+			cnstrtState.tireVelocityTargets[PxVehicleTireDirectionModes::eLATERAL] = groundVelocity.dot(trDirState.directions[PxVehicleTireDirectionModes::eLATERAL]);
 		}
 	}
 
