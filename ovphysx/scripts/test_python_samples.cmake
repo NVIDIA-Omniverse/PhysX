@@ -195,7 +195,7 @@ file(GLOB EXTERNAL_SAMPLE_FILES RELATIVE "${PYTHON_SAMPLES_DIR}" "${PYTHON_SAMPL
 list(SORT EXTERNAL_SAMPLE_FILES)
 # Import-only helpers are exercised by their workflow tests rather than this
 # script runner.
-set(EXPECTED_EXTERNAL_SAMPLE_FILES ${BASE_SAMPLES} "population_update.py" "omnipvd_inspection.py")
+set(EXPECTED_EXTERNAL_SAMPLE_FILES ${BASE_SAMPLES} "first_pair_impact.py" "population_update.py" "omnipvd_inspection.py")
 list(SORT EXPECTED_EXTERNAL_SAMPLE_FILES)
 if(NOT EXTERNAL_SAMPLE_FILES STREQUAL EXPECTED_EXTERNAL_SAMPLE_FILES)
     message(FATAL_ERROR
@@ -231,6 +231,22 @@ foreach(PY_VER ${PYTHON_VERSIONS})
 
     run_python_samples(PYTHON_SAMPLES_DIR BASE_SAMPLES EXTERNAL_LABEL)
 
+    # Exercise the installed module on CUDA-required jobs. CPU-only jobs still check the inventory.
+    if(NOT DEFINED OVPHYSX_SKIP_GPU_PASSES AND DEFINED ENV{OVPHYSX_SKIP_GPU_PASSES})
+        set(OVPHYSX_SKIP_GPU_PASSES "$ENV{OVPHYSX_SKIP_GPU_PASSES}")
+    endif()
+    if(NOT OVPHYSX_SKIP_GPU_PASSES AND "$ENV{OVPHYSX_TEST_REQUIRE_CUDA}" STREQUAL "1")
+        execute_process(
+            COMMAND ${CMAKE_COMMAND} -E env ${_SAMPLE_UV_ENV} "${OVPHYSX_UV_COMMAND}" run
+                --python "${_VENV_DIR}" --no-sync -- python -m ovphysx.samples.python_samples.first_pair_impact
+            WORKING_DIRECTORY "${PYTHON_SAMPLES_DIR}"
+            RESULT_VARIABLE _impact_result
+            TIMEOUT 120)
+        if(NOT _impact_result STREQUAL "0")
+            message(FATAL_ERROR "Installed DirectGPU pair-impact sample failed: ${_impact_result}")
+        endif()
+    endif()
+
     if(PY_VER STREQUAL "3.12")
         execute_process(
             COMMAND ${CMAKE_COMMAND} -E env ${_SAMPLE_UV_ENV} "${OVPHYSX_UV_COMMAND}" run
@@ -241,10 +257,6 @@ foreach(PY_VER ${PYTHON_VERSIONS})
             RESULT_VARIABLE _resolve_result)
         if(NOT "${_resolve_result}" STREQUAL "0" OR NOT EXISTS "${_installed_sample}")
             message(FATAL_ERROR "Installed capture/inspection sample is missing: ${_installed_sample}")
-        endif()
-        # Explicit CMake selection overrides the inherited environment, including OFF.
-        if(NOT DEFINED OVPHYSX_SKIP_GPU_PASSES AND DEFINED ENV{OVPHYSX_SKIP_GPU_PASSES})
-            set(OVPHYSX_SKIP_GPU_PASSES "$ENV{OVPHYSX_SKIP_GPU_PASSES}")
         endif()
         set(_gpu_arg)
         if(OVPHYSX_SKIP_GPU_PASSES)

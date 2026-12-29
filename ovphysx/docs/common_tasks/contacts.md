@@ -63,6 +63,56 @@ and the top box:
 At the impact, the plate and the top box each push about 200 N, in opposite directions, yet the
 net force barely changes. Only the filters show that.
 
+## Did two bodies collide on DirectGPU?
+
+The `first_pair_impact.py` sample drops a sphere onto a box that already rests on a plate.
+The box reports contacts. A `ContactSelection` pairs the box with the sphere so the
+plate's support force does not count as a sphere impact. The sample reads the sphere
+position and the pair's normal force after each completed step. It verifies CUDA
+residency before copying the small results to the host for inspection.
+
+Use a wheel that includes the sample, the external `physx-usd-schemas` provider,
+and a CUDA-capable NVIDIA GPU with a compatible driver. From any working directory, run:
+
+```bash
+python -m ovphysx.samples.python_samples.first_pair_impact
+```
+
+Expect CUDA device names for the sphere position and box sensor, an initial pair
+force near zero, and a first sampled impact time. The sample detects a normal force
+magnitude above 0.01 N after the sphere has fallen more than 0.1 m. The time is the
+end of the first step that meets those conditions. Force values can vary by device.
+
+| Simulation mode | Contact event attributes | Normal-force tensor |
+|---|---|---|
+| CPU | Available | CPU |
+| GPU dynamics with CPU readback | Available | CPU |
+| DirectGPU | Omitted | CUDA |
+
+## Troubleshooting contact reads
+
+- **No contact events on DirectGPU.** Use a filtered force read after every step.
+  Each result describes the last completed step. Checking every few steps can miss an impact.
+- **No sensor row.** Complete the first simulation step, inspect the matched prim paths,
+  and check that the sensor has `PhysxContactReportAPI`. DirectGPU omits separate
+  child-collider rows. Select the reporting dynamic body or articulation link.
+- **A sensor row has zero force.** Check the filter path and whether the bodies touched
+  during the last step. Check the reporting threshold. A standalone static collider
+  used as the DirectGPU sensor reports zero force. Use the dynamic body as the
+  sensor and the static collider as the filter.
+- **Stock USD reports “Cannot find a valid schema” at `ApplyAPI`.** Check that the
+  external schema provider is installed. Register its plugins before creating a stage
+  or querying the stock USD schema registry. Verify that applying `PhysxContactReportAPI`
+  succeeds and that `GetAppliedSchemas()` includes it. If the host initializes USD
+  early, set `PXR_PLUGINPATH_NAME` before launch and restart the process.
+- **OVStage population loses the reporting API.** Register the provider paths with
+  `ovstage.population.register_usd_schemas()` before the first population or export in
+  each process. Stock USD authoring registration is separate. Restart after late
+  registration. The sample supplies USDA text directly and only needs the OVStage step.
+
+See [schema registration](../physics_schemas.md#making-schemas-available) and
+[device limitations](../read_write/limitations.md) for the full contracts.
+
 ## More Detail
 
 - [Contact Sensors](../read_write/readable.md#contact-sensors) lists every contact attribute,

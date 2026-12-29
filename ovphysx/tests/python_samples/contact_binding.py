@@ -7,6 +7,12 @@
 ContactBinding sample: reading contact forces between sensor and filter bodies.
 
 This sample exercises the deprecated contact-binding API during its compatibility period.
+For a DirectGPU example using read_sync() and ContactSelection, see first_pair_impact.py
+in this directory:
+https://github.com/NVIDIA-Omniverse/PhysX/blob/main/ovphysx/tests/python_samples/first_pair_impact.py
+
+Run the matching version from the installed package with:
+    python -m ovphysx.samples.python_samples.first_pair_impact
 
 This sample demonstrates:
 1. Creating a contact binding before the first simulation step

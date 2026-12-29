@@ -4,6 +4,20 @@ Read this file for the Python branch: the waiting `PhysX.read_sync()` /
 `PhysX.read_tokens_sync()` conveniences, or the default `PhysX.query()` +
 `PhysX.read()` operations.
 
+## Did two bodies collide?
+
+Read `SimObjectType.CONTACT_SENSOR` with `netNormalContactForce` for the sum of
+normal forces on a reporting body. To isolate one other body, pass
+`contacts=[ContactSelection(sensor_path, [other_path])]` to `read_sync()`
+and read `normalContactForceMatrix`. Read after each step to catch a brief impact.
+
+Run the [DirectGPU pair-impact sample](../../../docs/common_tasks/contacts.md#did-two-bodies-collide-on-directgpu)
+from the installed wheel:
+
+```bash
+python -m ovphysx.samples.python_samples.first_pair_impact
+```
+
 ## Open the read
 
 `physx.read_sync(object_type, attribute_names, scope=...)` creates its own query,
