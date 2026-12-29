@@ -61,11 +61,12 @@ def Xform "World"
 
 BOX = "/World/Box"
 SPHERE = "/World/Sphere"
+PLATE = "/World/Plate"
 DT = 1 / 120
 EPSILON_N = 0.01
 
 
-def read_vector(sim, paths, kind, attribute, row, **selection):
+def read_cuda_row(sim, paths, kind, attribute, row, **selection):
     with sim.read_sync(kind, [attribute], **selection) as result:
         for group in result.groups:
             names = paths.get_path_strings(group.prim_list)
@@ -79,26 +80,34 @@ def read_vector(sim, paths, kind, attribute, row, **selection):
 
 def detect_first_impact(sim, stage):
     paths = ovstage.PathDictionary(stage)
-    pair = [ContactSelection(BOX, [SPHERE])]
+    # Each filter contributes three world-space force components in list order.
+    contacts = [ContactSelection(BOX, [SPHERE, PLATE])]
     for step in range(1, 241):
         sim.step_sync(DT)
-        pos, pose_device = read_vector(sim, paths, SimObjectType.RIGID_BODY, "position", SPHERE, pattern=SPHERE)
-        force, force_device = read_vector(
-            sim, paths, SimObjectType.CONTACT_SENSOR, "normalContactForceMatrix", BOX, contacts=pair
+        pos, pose_device = read_cuda_row(sim, paths, SimObjectType.RIGID_BODY, "position", SPHERE, pattern=SPHERE)
+        forces, force_device = read_cuda_row(
+            sim, paths, SimObjectType.CONTACT_SENSOR, "normalContactForceMatrix", BOX, contacts=contacts
         )
-        magnitude = math.hypot(*force)
-        if not math.isfinite(float(pos[2])) or not math.isfinite(magnitude):
+        sphere_force = math.hypot(*forces[:3])
+        support_z = float(forces[5])
+        sphere_z = float(pos[2])
+        if not all(map(math.isfinite, (sphere_z, sphere_force, support_z))):
             raise ValueError("Nonfinite position or force")
         if step == 1:
-            initial_z = float(pos[2])
-            if magnitude > EPSILON_N:
+            initial_z = sphere_z
+            if sphere_force > EPSILON_N:
                 raise ValueError("Expected a separated pair on the first step")
-            print(f"Pose {SPHERE} on {pose_device}. Sensor {BOX} on {force_device}. Filter {SPHERE}.")
-            print(f"Initial pair force {magnitude:.4f} N.")
-        elif magnitude > EPSILON_N:
-            if initial_z - float(pos[2]) <= 0.1:
+            if support_z <= EPSILON_N:
+                raise ValueError("Expected the plate to support the box on the first step")
+            print(f"Position {SPHERE} on {pose_device}. Sensor {BOX} on {force_device}. Filters {SPHERE}, {PLATE}.")
+            print(f"Initial step {step}, t={step * DT:.4f} s: sphere z={initial_z:.4f} m, "
+                  f"sphere-box |F|={sphere_force:.4f} N, plate-on-box Fz={support_z:.4f} N.")
+        elif sphere_force > EPSILON_N:
+            drop = initial_z - sphere_z
+            if drop <= 0.1:
                 raise ValueError("Expected the sphere to move down by at least 0.1 m")
-            print(f"First sampled impact at step {step}, t={step * DT:.4f} s, |F|={magnitude:.3f} N")
+            print(f"First sampled impact at step {step}, t={step * DT:.4f} s: sphere z={sphere_z:.4f} m "
+                  f"(drop {drop:.4f} m), sphere-box |F|={sphere_force:.3f} N, plate-on-box Fz={support_z:.3f} N.")
             return
     raise RuntimeError("No sampled impact in 2 s. Check filter, geometry, timestep and reporting.")
 

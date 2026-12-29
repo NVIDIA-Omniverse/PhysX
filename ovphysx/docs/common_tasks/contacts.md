@@ -66,8 +66,9 @@ net force barely changes. Only the filters show that.
 ## Did two bodies collide on DirectGPU?
 
 The `first_pair_impact.py` sample drops a sphere onto a box that already rests on a plate.
-The box reports contacts. A `ContactSelection` pairs the box with the sphere so the
-plate's support force does not count as a sphere impact. The sample reads the sphere
+The box reports contacts. One `ContactSelection` uses the box as sensor and two
+filters in order: sphere, then plate. The first three lanes of `normalContactForceMatrix`
+give the sphere-on-box force. The next three give the plate-on-box force. The sample reads the sphere
 position and the pair's normal force after each completed step. It verifies CUDA
 residency before copying the small results to the host for inspection.
 
@@ -78,10 +79,20 @@ and a CUDA-capable NVIDIA GPU with a compatible driver. From any working directo
 python -m ovphysx.samples.python_samples.first_pair_impact
 ```
 
-Expect CUDA device names for the sphere position and box sensor, an initial pair
-force near zero, and a first sampled impact time. The sample detects a normal force
+Check the two printed force measurements. On the first completed step the plate
+pushes upward on the box while the sphere-box force is near zero. At impact the
+sample prints the sphere's height and drop from the first step, the sphere-box
+force magnitude, and the plate's separate upward force. Both the position and
+force rows must report a CUDA device before conversion to NumPy. The sample detects a normal force
 magnitude above 0.01 N after the sphere has fallen more than 0.1 m. The time is the
-end of the first step that meets those conditions. Force values can vary by device.
+end of the first step that meets those conditions. One run on an RTX PRO 6000 Blackwell produced the following output.
+Check the paths, devices and force transition. The exact force and step can vary.
+
+```text
+Position /World/Sphere on cuda:0. Sensor /World/Box on cuda:0. Filters /World/Sphere, /World/Plate.
+Initial step 1, t=0.0083 s: sphere z=1.4996 m, sphere-box |F|=0.0000 N, plate-on-box Fz=19.5797 N.
+First sampled impact at step 51, t=0.4250 s: sphere z=0.6500 m (drop 0.8496 m), sphere-box |F|=500.183 N, plate-on-box Fz=518.959 N.
+```
 
 | Simulation mode | Contact event attributes | Normal-force tensor |
 |---|---|---|
@@ -89,10 +100,22 @@ end of the first step that meets those conditions. Force values can vary by devi
 | GPU dynamics with CPU readback | Available | CPU |
 | DirectGPU | Omitted | CUDA |
 
+The sample creates its instance with
+`PhysX(config=PhysXConfig(carbonite_overrides={"/physics/suppressReadback": True}))`
+before attaching the scene. In 0.8.1, passing `config` emits a deprecation warning.
+This DirectGPU switch still uses a Carbonite-only override in that release.
+See [GPU data](../simulation_data/gpu_data.md#turn-on-directgpu).
+
 ## Troubleshooting contact reads
 
 - **No contact events on DirectGPU.** Use a filtered force read after every step.
   Each result describes the last completed step. Checking every few steps can miss an impact.
+- **Reading force and contact count returns multiple groups.** Read
+  `normalContactForceMatrix` and `filteredContactCount` separately when debugging.
+  For a combined read, inspect each group's attribute and matched paths before
+  indexing its tensors. Keep borrowed tensors and their views inside the read
+  scope. To retain measurements, copy the values and release the original tensors
+  and views before destroying the simulator.
 - **No sensor row.** Complete the first simulation step, inspect the matched prim paths,
   and check that the sensor has `PhysxContactReportAPI`. DirectGPU omits separate
   child-collider rows. Select the reporting dynamic body or articulation link.
